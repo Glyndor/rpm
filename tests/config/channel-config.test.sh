@@ -94,7 +94,11 @@ check "nothing but the folder /etc/containers itself may be under it, in any kin
 check "no path rule reaches a folder of the package manager" 0 "$(rows "$PA" | cut -f2 | grep -cE '^/etc/(yum\.repos\.d|zypp|pki|dnf|pacman)|^/usr/lib/rpm|^/usr/share/pacman')"
 check "a static product may install its man pages, licence, completions and units" 1 "$(rows "$PA" | grep -c 'static.*vendor_completions')"
 SC="$HERE/config/scriptlets.txt"
-check "no scriptlet is listed: the podman text is not yet safe to run as root, and no service exists" 0 "$(rows "$SC" | wc -l)"
+check "exactly seven scriptlet rows are listed, one per podman id" 7 "$(rows "$SC" | wc -l)"
+check "the rows are the podman ids, and no service is listed yet" "amzn2023 el10 el9 fc44 fc45 leap161 tumbleweed" \
+	"$(rows "$SC" | awk -F'\t' '$1 ~ /^podman:/ { sub(/^podman:/, "", $1); print $1 }' | sort | tr '\n' ' ' | sed 's/ $//')"
+check "every row lists the digest of the podman.spec text of Glyndor/podman pull request 135 (merged)" 0 \
+	"$(rows "$SC" | awk -F'\t' '$2 != "3e4fe77ab313f0ac2dc9aa92371bdf89debfca3914d86fe0af6db2b449638c74"' | wc -l)"
 check "every scriptlet row is a key and a sha256, and nothing else" 0 "$(rows "$SC" | grep -vcP '^[a-z0-9:-]+\t[0-9a-f]{64}$')"
 check "a service has the paths of a static product" "" "$(diff <(rows "$PA" | awk -F'\t' '$1 == "static" { print $2 }') <(rows "$PA" | awk -F'\t' '$1 == "service" { print $2 }'))"
 

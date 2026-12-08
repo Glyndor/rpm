@@ -37,9 +37,11 @@ out="$(admit podup v1.2.3 "$WORK/base")"; check "a static release is admitted" 0
 check "both packages are named" 2 "$(printf '%s' "$out" | grep -c '^admitted podup-')"
 fx_static_release "$WORK/noarch" epistle-panel 0.9.1 noarch
 out="$(admit epistle-panel v0.9.1 "$WORK/noarch")"; check "a noarch product is admitted" 0 "$?"
-fx_podman_release "$WORK/podman" 6.2.0 12
+FX_PODMAN_SCRIPTLETS=new fx_podman_release "$WORK/podman" 6.2.0 12
 out="$(admit podman v6.2.0+r12 "$WORK/podman")"; rc=$?
-check "the whole Podman set is admitted" 0 "$rc"
+check "the whole Podman set, with the scriptlets of Glyndor/podman pull request 135, is admitted by the rows of config/scriptlets.txt" 0 "$rc"
+FX_PODMAN_SCRIPTLETS=old fx_podman_release "$WORK/podman-old" 6.2.0 12
+refused "the Podman set with the scriptlets of e7f7909, which config/scriptlets.txt does not list" podman v6.2.0+r12 "$WORK/podman-old" "does not list"
 want=0
 while IFS=$'\t' read -r _ _ akind _; do [ "$akind" = noarch ] && want=$((want + 1)) || want=$((want + 2)); done \
 	< <(grep -vE '^[[:space:]]*(#|$)' "$HERE/config/podman-packages.txt")

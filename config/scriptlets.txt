@@ -4,9 +4,11 @@
 # a pull request can add it after a person has read it). Triggers and file triggers are never allowed.
 # The podman package alone may carry a %pretrans and a %posttrans (and no other scriptlet), which keep the files an
 # administrator edited in /etc/containers across the replacement of the distribution's packages; its key is
-# `podman:<id>`, one row per id, with the hash of the exact text read for that id. No podman row exists yet: the current
-# scriptlet text is not yet safe to run as root and has to be fixed first, so an rpm of podman that carries the scriptlets
-# is refused with the hash that would have to be listed once the fixed text is reviewed.
+# `podman:<id>`, one row per id, with the hash of the exact text read for that id. The text listed is the one of
+# scripts/package/rpm/podman.spec in Glyndor/podman pull request 135 (merged). Its two sections copy the files of /etc/containers
+# that an administrator edited, and those the package marks %ghost, into a root-only state directory under
+# /var/lib/glyndor/podman, tied to the transaction that made the copies, and put them back where nothing exists. A file
+# that is there is never overwritten, and a copy that cannot be made stops the scriptlet.
 #
 # A `service` (a product that installs a systemd unit; none yet, epistle will) carries exactly the expansion of
 # %systemd_post, %systemd_preun and %systemd_postun_with_restart for its unit, and nothing else; its key is
@@ -14,3 +16,10 @@
 # text, with the hash the admission prints when it refuses the first package of the product.
 #
 # kind <TAB> sha256
+podman:amzn2023	3e4fe77ab313f0ac2dc9aa92371bdf89debfca3914d86fe0af6db2b449638c74
+podman:el10	3e4fe77ab313f0ac2dc9aa92371bdf89debfca3914d86fe0af6db2b449638c74
+podman:el9	3e4fe77ab313f0ac2dc9aa92371bdf89debfca3914d86fe0af6db2b449638c74
+podman:fc44	3e4fe77ab313f0ac2dc9aa92371bdf89debfca3914d86fe0af6db2b449638c74
+podman:fc45	3e4fe77ab313f0ac2dc9aa92371bdf89debfca3914d86fe0af6db2b449638c74
+podman:leap161	3e4fe77ab313f0ac2dc9aa92371bdf89debfca3914d86fe0af6db2b449638c74
+podman:tumbleweed	3e4fe77ab313f0ac2dc9aa92371bdf89debfca3914d86fe0af6db2b449638c74
