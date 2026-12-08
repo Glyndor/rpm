@@ -11,6 +11,7 @@ on:
     paths:
       - .github/workflows/freshness.yml
       - .github/workflows/reusable-dependabot-freshness.yml
+      - .github/workflows/reusable-schedule-freshness.yml
   push:
     branches: [main]
 
@@ -26,3 +27,15 @@ jobs:
     uses: ./.github/workflows/reusable-dependabot-freshness.yml
     with:
       max-age-days: 15
+
+  # The watcher watches itself: it has a cron, and nothing else watches whether that cron keeps firing. count-any-conclusion,
+  # because with the success-only query one stretch without a successful scheduled run would fail every run after it.
+  freshness-itself:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/reusable-schedule-freshness.yml
+    with:
+      workflow: freshness.yml
+      max-age-days: 2
+      count-any-conclusion: true
