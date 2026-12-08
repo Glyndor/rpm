@@ -28,6 +28,17 @@ served() { rm -rf "$WORK/out"; mkdir "$WORK/out"; "$SERVED" "$@" 2>&1; }
 rm -rf "$WORK/out"; mkdir "$WORK/out"; "$SERVED" "file://$WORK/tree" fc45 x86_64 "$WORK/out" "$WORK/archive.asc" > /dev/null 2>&1; rc=$?
 check "a served repository is fetched" 0 "$rc"
 check "its repomd.xml and primary metadata are kept" "primary.xml.gz repomd.xml" "$(fx_names "$WORK/out")"
+# every request names the repository's user agent: a stand-in curl records its arguments, then runs the real one
+mkdir -p "$WORK/ua"; REAL_CURL="$(command -v curl)"
+cat > "$WORK/ua/curl" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$UA_LOG"
+exec "$REAL_CURL" "$@"
+SH
+chmod +x "$WORK/ua/curl"
+rm -f "$WORK/ua.log"; rm -rf "$WORK/out"; mkdir "$WORK/out"
+PATH="$WORK/ua:$PATH" UA_LOG="$WORK/ua.log" REAL_CURL="$REAL_CURL" "$SERVED" "file://$WORK/tree" fc45 x86_64 "$WORK/out" "$WORK/archive.asc" > /dev/null 2>&1
+check "every request names the glyndor-rpm user agent" 1 "$([ -s "$WORK/ua.log" ] && [ "$(wc -l < "$WORK/ua.log")" -eq "$(grep -c -- '--user-agent glyndor-rpm ' "$WORK/ua.log")" ] && echo 1 || echo 0)"
 rm -rf "$WORK/out"; mkdir "$WORK/out"; "$SERVED" "file://$WORK/tree" leap16.1 x86_64 "$WORK/out" "$WORK/archive.asc" > /dev/null 2>&1
 check "the same for a zypper id" 0 "$?"
 rm -rf "$WORK/out"; mkdir "$WORK/out"; "$SERVED" "file://$WORK/none" fc45 x86_64 "$WORK/out" "$WORK/archive.asc" > /dev/null 2>&1

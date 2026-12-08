@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs @PRODUCT@ from the Glyndor rpm repository (@BASE_URL@).
 #
-#   curl -fsSL @BASE_URL@/install/@PRODUCT@ | sudo sh
+#   curl -fsSL --user-agent glyndor-rpm @BASE_URL@/install/@PRODUCT@ | sudo sh
 #
 # What it does, in order: refuses to run unprivileged or on a distribution the repository does not
 # serve; downloads the repository's public key and checks that it is the one key with the fingerprint
@@ -69,7 +69,7 @@ glyndor_repo_file() {
 }
 
 glyndor_main() {
-	[ "$(id -u)" -eq 0 ] || glyndor_fail "run it as root (curl -fsSL $GLYNDOR_BASE/install/$GLYNDOR_PRODUCT | sudo sh)"
+	[ "$(id -u)" -eq 0 ] || glyndor_fail "run it as root (curl -fsSL --user-agent glyndor-rpm $GLYNDOR_BASE/install/$GLYNDOR_PRODUCT | sudo sh)"
 	[ -r "${GLYNDOR_OS_RELEASE:-/etc/os-release}" ] || glyndor_fail "no /etc/os-release; this repository serves Fedora, the RHEL family, openSUSE and Amazon Linux"
 	# shellcheck disable=SC1090
 	. "${GLYNDOR_OS_RELEASE:-/etc/os-release}"
@@ -79,10 +79,10 @@ glyndor_main() {
 
 	work="$(mktemp -d)"
 	trap 'rm -rf "$work"' EXIT
-	curl -fsSL --max-time 60 --connect-timeout 15 --proto '=https' --tlsv1.2 -o "$work/key.asc" "$GLYNDOR_BASE/glyndor-rpm-key.asc" \
+	curl -fsSL --user-agent glyndor-rpm --max-time 60 --connect-timeout 15 --proto '=https' --tlsv1.2 -o "$work/key.asc" "$GLYNDOR_BASE/glyndor-rpm-key.asc" \
 		|| glyndor_fail "cannot download the repository key"
 	glyndor_check_key "$work/key.asc" || glyndor_fail "the key at $GLYNDOR_BASE is not the one with fingerprint $GLYNDOR_FPR; nothing was installed"
-	curl -fsSL --max-time 60 --connect-timeout 15 --proto '=https' --tlsv1.2 -o "$work/glyndor.repo" "$GLYNDOR_BASE/$id/glyndor.repo" \
+	curl -fsSL --user-agent glyndor-rpm --max-time 60 --connect-timeout 15 --proto '=https' --tlsv1.2 -o "$work/glyndor.repo" "$GLYNDOR_BASE/$id/glyndor.repo" \
 		|| glyndor_fail "cannot download the repository file of $id"
 	glyndor_check_repo "$work/glyndor.repo" || glyndor_fail "the repository file at $GLYNDOR_BASE/$id is not one the channel gives out; nothing was installed"
 	install -D -m 644 "$work/key.asc" "$GLYNDOR_KEY_FILE"

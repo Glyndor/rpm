@@ -28,7 +28,7 @@ REPO="$BASE/$ID/$ARCH"
 get() { # <url> <file> <max bytes>: the HTTP status, or 000 for a file:// URL; never fails on a status
 	local rc=0 code
 	code="$(
-		curl --silent --show-error --max-time 120 --connect-timeout 20 --retry 3 --retry-delay 5 --max-redirs 0 \
+		curl --silent --show-error --max-time 120 --connect-timeout 20 --retry 3 --retry-delay 5 --max-redirs 0 --user-agent glyndor-rpm \
 			--max-filesize "$3" --write-out '%{http_code}' --output "$2" "$1" 2> "$WORK/curl.err"
 	)" || rc=$?
 	if [ "$rc" -eq 37 ]; then echo 404; return 0; fi # a file:// URL that does not exist

@@ -27,6 +27,17 @@ rb() { "$RB" "$@" > "$WORK/out" 2>&1; echo $?; }
 
 check "the index served is the one built" 0 "$(rb "file://$WORK/new" "$WORK/new" "$WORK/archive.asc" 1 0)"
 check "and says how many it read" 1 "$(grep -c 'read back 14 repository index' "$WORK/out")"
+# every request names the repository's user agent: a stand-in curl records its arguments, then runs the real one
+mkdir -p "$WORK/ua"; REAL_CURL="$(command -v curl)"
+cat > "$WORK/ua/curl" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$UA_LOG"
+exec "$REAL_CURL" "$@"
+SH
+chmod +x "$WORK/ua/curl"
+rm -f "$WORK/ua.log"
+PATH="$WORK/ua:$PATH" UA_LOG="$WORK/ua.log" REAL_CURL="$REAL_CURL" "$RB" "file://$WORK/new" "$WORK/new" "$WORK/archive.asc" 1 0 > /dev/null 2>&1
+check "every request names the glyndor-rpm user agent" 1 "$([ -s "$WORK/ua.log" ] && [ "$(wc -l < "$WORK/ua.log")" -eq "$(grep -c -- '--user-agent glyndor-rpm ' "$WORK/ua.log")" ] && echo 1 || echo 0)"
 check "the previous index being served is a failure" 1 "$(rb "file://$WORK/old" "$WORK/new" "$WORK/archive.asc" 1 0)"
 check "and names the folder" 1 "$(grep -c 'is not the one that was published' "$WORK/out")"
 rm -rf "${WORK:?}/mix"; cp -r "$WORK/new" "$WORK/mix"; cp "$WORK/old/fc45/x86_64/repodata/repomd.xml.asc" "$WORK/mix/fc45/x86_64/repodata/repomd.xml.asc"
