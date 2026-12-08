@@ -363,6 +363,7 @@ tests/config/channel-config.test.sh
 tests/verify/admit-release.test.sh
 	config/**
 	keyring/**
+	scripts/verify/admit-lib.sh
 	scripts/verify/admit-release.sh
 	scripts/verify/verify-release-sig.py
 	tests/fixtures/rpm/**
@@ -371,6 +372,7 @@ tests/verify/admit-release.test.sh
 tests/verify/admit-release-fields.test.sh
 	config/**
 	keyring/**
+	scripts/verify/admit-lib.sh
 	scripts/verify/admit-release.sh
 	scripts/verify/verify-release-sig.py
 	tests/fixtures/rpm/**
