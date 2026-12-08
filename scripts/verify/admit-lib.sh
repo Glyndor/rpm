@@ -106,10 +106,23 @@ resolve_lexical() {
 # A relation is allowed when its name is one the kind lists and its comparison and version are of the form the kind lists
 # (config/relations.txt, fourth column): NONE has neither, PROVIDED is none or "= version", LOWERBOUND is none or
 # ">=", "=" or ">" with a version, so a package cannot force a host to an old or impossible version of anything. The
-# rpmlib(...) entries are rpm's own and carry their own comparison.
+# rpmlib(...) entries are rpm's own and carry their own comparison. The two policy packages of openSUSE are narrower
+# than the expression: only the podman kind, only for the distribution id given sixth (leap161 or tumbleweed; none given
+# is a refusal), a versioned provide of libcontainers-default-policy and the obsoletes of both.
 VERSION_RE='^([0-9]+:)?[0-9A-Za-z._+~^-]+$'
-relation_ok() { # <kind> <relation> <name> <comparison> <version>
+relation_ok() { # <kind> <relation> <name> <comparison> <version> [<distribution id>]
 	local rule expr form re
+	case "$3" in
+		libcontainers-default-policy | libcontainers-openSUSE-policy)
+			[ "$1" = podman ] || return 1
+			case "${6:-}" in leap161 | tumbleweed) ;; *) return 1 ;; esac
+			case "$2:$3" in
+				provides:libcontainers-default-policy)
+					[ "$4" = "=" ] || return 1 ;;
+				obsoletes:libcontainers-default-policy | obsoletes:libcontainers-openSUSE-policy) ;;
+				*) return 1 ;;
+			esac ;;
+	esac
 	rule="$(rows "$CONFIG_DIR/relations.txt" | awk -F'\t' -v k="$1" -v r="$2" '$1 == k && $2 == r { print $3 "\t" $4 }')"
 	expr="${rule%%$'\t'*}"; form="${rule#*$'\t'}"
 	[ "$form" != "$rule" ] || form=""

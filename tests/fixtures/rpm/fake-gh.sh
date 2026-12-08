@@ -5,7 +5,8 @@
 #   FAKE_GH_SRC         directory `gh release download` copies from (the pattern is a real glob)
 #   FAKE_GH_FAIL        a file name whose download fails
 #   FAKE_GH_BAD_ATTEST  a file name whose attestation does not verify
-#   FAKE_GH_SHA         the commit `gh api repos/<repo>/commits/<tag>` answers
+#   FAKE_GH_SHA         the commit `gh api repos/<repo>/commits/refs/tags/<tag>` answers
+#   FAKE_GH_MISSING_TAG 1 makes that lookup fail, as it does for a tag that does not exist
 #   FAKE_GH_ATTEST_REF  the ref the attestations were made for: one asked for with another --source-ref fails
 #   FAKE_GH_ATTEST_SHA  the same for --source-digest
 printf '%s\n' "$*" >> "${FAKE_GH_LOG:-/dev/null}"
@@ -29,6 +30,7 @@ case "$1 $2" in
 			esac
 			shift
 		done ;;
+	"api repos"*"/commits/refs/tags/"*) [ "${FAKE_GH_MISSING_TAG:-0}" != 1 ] || exit 1; printf '%s\n' "${FAKE_GH_SHA:-}" ;;
 	"api repos"*|"api "*) printf '%s\n' "${FAKE_GH_SHA:-}" ;;
 	*) echo "fake gh: unexpected call: $*" >&2; exit 2 ;;
 esac

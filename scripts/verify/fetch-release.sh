@@ -113,15 +113,16 @@ for name in "${names[@]}"; do
 done
 
 # The attestation is tied to this release, not only to the product: the workflow that made it, the ref
-# it ran for and, when the product releases from a tag, the commit that tag points at, so a valid
-# attestation of another release of the same product does not pass for this one.
+# it ran for and the commit the release tag points at, so a valid attestation of another release of the
+# same product does not pass for this one. The ref is the tag itself for a product that releases from its
+# tag, and the branch of products.txt for one that releases from a dispatch and tags afterwards.
 attest=(--repo "$REPO" --signer-workflow "$REPO/.github/workflows/$workflow" --deny-self-hosted-runners)
+commit="$(gh api "repos/$REPO/commits/refs/tags/$TAG" --jq .sha)" || die "cannot resolve the commit of $TAG in $REPO"
+[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || die "the commit of $TAG in $REPO is not a full SHA"
 if [ "$source_ref" = tag ]; then
-	commit="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)" || die "cannot resolve the commit of $TAG in $REPO"
-	[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || die "the commit of $TAG in $REPO is not a full SHA"
 	attest+=(--source-ref "refs/tags/$TAG" --source-digest "$commit")
 else
-	attest+=(--source-ref "$source_ref")
+	attest+=(--source-ref "$source_ref" --source-digest "$commit")
 fi
 for name in "${names[@]}"; do
 	gh attestation verify "$DIR/$name" "${attest[@]}" \

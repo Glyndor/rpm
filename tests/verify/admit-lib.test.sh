@@ -32,6 +32,51 @@ check "but a lower bound on a name that is not listed is not" 1 "$(relation_ok s
 check "podman may require crun with a lower bound" 0 "$(relation_ok podman requires crun '>=' 1.21; echo $?)"
 check "but not with an upper bound" 1 "$(relation_ok podman requires crun '<' 2; echo $?)"
 check "rpm's own entries carry their own comparison" 0 "$(relation_ok static requires 'rpmlib(CompressedFileNames)' '<=' 3.0.4-1; echo $?)"
+for id in leap161 tumbleweed; do
+	check "$id may provide the default policy with its version" 0 "$(relation_ok podman provides libcontainers-default-policy = 0.70.0 "$id"; echo $?)"
+	check "$id may obsolete the default policy" 0 "$(relation_ok podman obsoletes libcontainers-default-policy '' '' "$id"; echo $?)"
+	check "$id may obsolete the openSUSE policy" 0 "$(relation_ok podman obsoletes libcontainers-openSUSE-policy '' '' "$id"; echo $?)"
+done
+no_policy() { # <description> <relation_ok arguments...>
+	local d="$1"; shift
+	check "$d" 1 "$(relation_ok "$@"; echo $?)"
+}
+for id in fc45 any unknown ''; do
+	no_policy "the id '$id' may not provide the default policy" podman provides libcontainers-default-policy = 0.70.0 "$id"
+	no_policy "the id '$id' may not obsolete the default policy" podman obsoletes libcontainers-default-policy '' '' "$id"
+	no_policy "the id '$id' may not obsolete the openSUSE policy" podman obsoletes libcontainers-openSUSE-policy '' '' "$id"
+done
+for kind in companion static extra service; do
+	no_policy "the kind $kind may not provide the default policy" "$kind" provides libcontainers-default-policy = 0.70.0 leap161
+	no_policy "the kind $kind may not obsolete the default policy" "$kind" obsoletes libcontainers-default-policy '' '' leap161
+	no_policy "the kind $kind may not obsolete the openSUSE policy" "$kind" obsoletes libcontainers-openSUSE-policy '' '' leap161
+done
+no_policy "the openSUSE policy is never provided" podman provides libcontainers-openSUSE-policy = 0.70.0 leap161
+no_policy "a bare provide of the default policy" podman provides libcontainers-default-policy '' '' leap161
+no_policy "a lower bound on the default policy" podman provides libcontainers-default-policy '>=' 0.70.0 leap161
+no_policy "a provide of the default policy with a suffix" podman provides 'libcontainers-default-policy(x86-64)' = 0.70.0 leap161
+no_policy "a versioned obsolete of the default policy" podman obsoletes libcontainers-default-policy '<' 1 leap161
+no_policy "a versioned obsolete of the openSUSE policy" podman obsoletes libcontainers-openSUSE-policy = 1 leap161
+no_policy "an unreviewed policy name is not provided" podman provides libcontainers-unreviewed-policy = 0.70.0 leap161
+no_policy "an unreviewed policy name is not obsoleted" podman obsoletes libcontainers-unreviewed-policy '' '' leap161
+no_policy "openssh is not obsoleted" podman obsoletes openssh '' '' leap161
+# the guard of those names on its own: with every expression opened to any name, it is still all that refuses them
+mkdir "$WORK/open"; awk -F'\t' -v OFS='\t' '!/^#/ && NF == 4 { $3 = ".*" } { print }' "$HERE/config/relations.txt" > "$WORK/open/relations.txt"
+CONFIG_DIR="$WORK/open"
+check "the opened rules admit any other name" 0 "$(relation_ok static obsoletes openssh '' ''; echo $?)"
+check "and still the reviewed record of a reviewed id" 0 "$(relation_ok podman obsoletes libcontainers-openSUSE-policy '' '' leap161; echo $?)"
+for kind in companion static extra service; do
+	no_policy "the guard refuses the kind $kind" "$kind" obsoletes libcontainers-default-policy '' '' leap161
+done
+for id in fc45 any unknown ''; do
+	no_policy "the guard refuses the id '$id'" podman obsoletes libcontainers-default-policy '' '' "$id"
+done
+no_policy "the guard refuses a provide of the openSUSE policy" podman provides libcontainers-openSUSE-policy = 0.70.0 leap161
+no_policy "the guard refuses a bare provide of the default policy" podman provides libcontainers-default-policy '' '' leap161
+for rel in conflicts requires recommends suggests supplements enhances; do
+	no_policy "the guard refuses the relation $rel" podman "$rel" libcontainers-default-policy '' '' leap161
+done
+CONFIG_DIR="$HERE/config"
 check "a rich dependency is allowed only as the exact line of a kind" 0 "$(rich_ok podman requires '(container-selinux if selinux-policy)'; echo $?)"
 check "another expression is not" 1 "$(rich_ok podman requires '(evil if x)'; echo $?)"
 check "nor the same one for another kind" 1 "$(rich_ok static requires '(container-selinux if selinux-policy)'; echo $?)"

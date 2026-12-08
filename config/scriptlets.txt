@@ -4,9 +4,9 @@
 # a pull request can add it after a person has read it). Triggers and file triggers are never allowed.
 # The podman package alone may carry a %pretrans and a %posttrans (and no other scriptlet), which keep the files an
 # administrator edited in /etc/containers across the replacement of the distribution's packages; its key is
-# `podman:<id>`, one row per id, with the hash of the exact text the contract fixes for that id. The contract
-# (podman-paquetes/contrato.md, 2.7) does not carry the text yet, so no row exists and an rpm of podman that has
-# the scriptlets is refused with the hash that would have to be listed.
+# `podman:<id>`, one row per id, with the hash of the exact text read for that id. No podman row exists yet: the current
+# scriptlet text is not yet safe to run as root and has to be fixed first, so an rpm of podman that carries the scriptlets
+# is refused with the hash that would have to be listed once the fixed text is reviewed.
 #
 # A `service` (a product that installs a systemd unit; none yet, epistle will) carries exactly the expansion of
 # %systemd_post, %systemd_preun and %systemd_postun_with_restart for its unit, and nothing else; its key is

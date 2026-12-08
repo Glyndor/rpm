@@ -19,7 +19,8 @@ rows() { grep -vE '^[[:space:]]*(#|$)' "$1"; }
 check "the channel serves exactly the six products" \
 	"epistle epistle-panel helmly helmly-agent podman podup" "$(rows "$HERE/config/products.txt" | cut -f1 | sort | tr '\n' ' ' | sed 's/ $//')"
 check "every product row has five fields" 0 "$(rows "$HERE/config/products.txt" | awk -F'\t' 'NF != 5' | wc -l)"
-check "every product is attested against its tag" "tag" "$(rows "$HERE/config/products.txt" | cut -f5 | sort -u)"
+check "podman is attested against main, where its release runs" "refs/heads/main" "$(rows "$HERE/config/products.txt" | awk -F'\t' '$1 == "podman" { print $5 }')"
+check "every other product is attested against its tag" "tag" "$(rows "$HERE/config/products.txt" | awk -F'\t' '$1 != "podman" { print $5 }' | sort -u)"
 check "the kinds in use are podman and static; service is for the first product that installs a unit" "podman static" "$(rows "$HERE/config/products.txt" | cut -f2 | sort -u | tr '\n' ' ' | sed 's/ $//')"
 check "only podman has the podman kind" "podman" "$(rows "$HERE/config/products.txt" | awk -F'\t' '$2 == "podman" { print $1 }')"
 check "no product is a service yet, until epistle ships a unit" "" "$(rows "$HERE/config/products.txt" | awk -F'\t' '$2 == "service" { print $1 }')"
@@ -91,7 +92,9 @@ check "every path rule is anchored under /usr, /etc or /var" 0 "$(rows "$PA" | c
 check "nothing but the folder /etc/containers itself may be under it, in any kind" 0 "$(rows "$PA" | grep -E '/etc/containers' | grep -vc 'dir:')"
 check "no path rule reaches a folder of the package manager" 0 "$(rows "$PA" | cut -f2 | grep -cE '^/etc/(yum\.repos\.d|zypp|pki|dnf|pacman)|^/usr/lib/rpm|^/usr/share/pacman')"
 check "a static product may install its man pages, licence, completions and units" 1 "$(rows "$PA" | grep -c 'static.*vendor_completions')"
-check "no scriptlet text is listed yet: the Podman scriptlets and the first service are not here" 0 "$(rows "$HERE/config/scriptlets.txt" | wc -l)"
+SC="$HERE/config/scriptlets.txt"
+check "no scriptlet is listed: the podman text is not yet safe to run as root, and no service exists" 0 "$(rows "$SC" | wc -l)"
+check "every scriptlet row is a key and a sha256, and nothing else" 0 "$(rows "$SC" | grep -vcP '^[a-z0-9:-]+\t[0-9a-f]{64}$')"
 check "a service has the paths of a static product" "" "$(diff <(rows "$PA" | awk -F'\t' '$1 == "static" { print $2 }') <(rows "$PA" | awk -F'\t' '$1 == "service" { print $2 }'))"
 
 # --- keys --------------------------------------------------------------------------------------
