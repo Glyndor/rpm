@@ -47,11 +47,6 @@ EXEMPT="publish.yml=schedule,workflow_dispatch"
 # names are read like any other, since a pull request shows them.
 ALSO="freshness.yml=pull_request,push,schedule"
 
-# The checks a pull request runs that the ruleset does not wait for. A name is in one list or the other, so a
-# job nobody declared is still named.
-ADVISORY="dependabot-freshness / dependabot freshness
-freshness-itself / schedule freshness"
-
 # The checks of a pull request, as the ruleset names them.
 REQUIRED="commit identity
 dco / Signed-off-by present on every commit
@@ -66,6 +61,12 @@ secret scan
 shell / shellcheck
 shell / test
 workflow-lint / workflow-lint"
+
+# The checks a pull request runs that the ruleset does not wait for. A name is in one list or the other, so a
+# job nobody declared is still named.
+ADVISORY="dependabot-freshness / dependabot freshness
+freshness-itself / schedule freshness
+freshness-publish / schedule freshness"
 
 # names <root>: the check names the workflows of the tree produce, one per line with the
 # file that produces it; and one line per offence of the event rule.
@@ -131,6 +132,14 @@ d="$(cp_repo exempt)"
 sed -i 's/^  workflow_dispatch:$/  push:\n  workflow_dispatch:/' "$d/.github/workflows/publish.yml"
 check "a push trigger on the publication workflow is reported" "1" "$(offences "$d" | grep -c 'publish.yml: runs on push, schedule, workflow_dispatch, not on schedule, workflow_dispatch alone')"
 
+d="$(cp_repo watcher-event)"
+sed -i 's/^  push:$/  workflow_dispatch:\n  push:/' "$d/.github/workflows/freshness.yml"
+check "another trigger on the watchers is reported" "1" "$(offences "$d" | grep -c 'freshness.yml: runs on pull_request, push, schedule, workflow_dispatch, not on pull_request, push, schedule alone')"
+
+d="$(cp_repo watcher-name)"
+sed -i 's/^  freshness-publish:$/  freshness-other:/' "$d/.github/workflows/freshness.yml"
+check "a watcher under a name nobody declared is reported" "1" "$(offences "$d" | grep -c '^not in the list of required names: freshness-other / schedule freshness$')"
+
 d="$(cp_repo push)"
 sed -i 's/^on:$/on:\n  push:\n    branches: [main]/' "$d/.github/workflows/tests.yml"
 check "a push trigger on the workflow is reported" "1" "$(offences "$d" | grep -c 'tests.yml: runs on pull_request, push, not on pull_request alone')"
@@ -154,14 +163,6 @@ jobs:
     runs-on: x
     steps: []')"
 check "a manual trigger is reported" "1" "$(offences "$d" | grep -c 'runs on pull_request, workflow_dispatch')"
-
-d="$(cp_repo watcher-event)"
-sed -i 's/^  push:$/  workflow_dispatch:\n  push:/' "$d/.github/workflows/freshness.yml"
-check "another trigger on the watcher is reported" "1" "$(offences "$d" | grep -c 'freshness.yml: runs on pull_request, push, schedule, workflow_dispatch, not on pull_request, push, schedule alone')"
-
-d="$(cp_repo watcher-name)"
-sed -i 's/^  freshness-itself:$/  freshness-other:/' "$d/.github/workflows/freshness.yml"
-check "a watcher under a name nobody declared is reported" "1" "$(offences "$d" | grep -c '^not in the list of required names: freshness-other / schedule freshness$')"
 
 echo "$pass passed, $fail failed"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"

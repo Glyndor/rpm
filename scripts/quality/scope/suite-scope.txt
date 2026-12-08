@@ -127,6 +127,10 @@ tests/ci/policy/workflows/persist-credentials.test.sh
 	.github/workflows/**
 	tests/ci/policy/workflows/**
 
+tests/ci/policy/workflows/scheduled-workflows-are-watched.test.sh
+	.github/workflows/**
+	tests/ci/policy/workflows/**
+
 tests/ci/policy/workflows/pull-request-runs-are-superseded.test.sh
 	.github/workflows/**
 	tests/ci/policy/workflows/**

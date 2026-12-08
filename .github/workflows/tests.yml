@@ -212,6 +212,7 @@ jobs:
         ./tests/ci/policy/workflows/publish-workflow.test.sh
         ./tests/ci/policy/workflows/pull-request-runs-are-superseded.test.sh
         ./tests/ci/policy/workflows/required-check-names.test.sh
+        ./tests/ci/policy/workflows/scheduled-workflows-are-watched.test.sh
         ./tests/ci/policy/workflows/workflow-files.test.sh
         ./tests/ci/reusable/reusable-dco.test.sh
         ./tests/ci/reusable/reusable-dependabot-freshness.test.sh
