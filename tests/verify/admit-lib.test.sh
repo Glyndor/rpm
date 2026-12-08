@@ -77,6 +77,40 @@ for rel in conflicts requires recommends suggests supplements enhances; do
 	no_policy "the guard refuses the relation $rel" podman "$rel" libcontainers-default-policy '' '' leap161
 done
 CONFIG_DIR="$HERE/config"
+# the companions of podman, as the podman spec declares them: each name only for the package that declares it, unversioned
+# for the conflicts and with the form of PROVIDED for the provides
+for n in docker docker-latest docker-ce docker-ee moby-engine; do
+	check "podman-docker conflicts with $n" 0 "$(relation_ok companion conflicts "$n" '' '' '' podman-docker; echo $?)"
+	check "podmansh does not conflict with $n" 1 "$(relation_ok companion conflicts "$n" '' '' '' podmansh; echo $?)"
+	check "podman-docker does not conflict with $n with a version" 1 "$(relation_ok companion conflicts "$n" '=' 6.2.0 '' podman-docker; echo $?)"
+done
+check "podman-docker does not conflict with a near name" 1 "$(relation_ok companion conflicts docker-compose '' '' '' podman-docker; echo $?)"
+check "nor with a prefix of one" 1 "$(relation_ok companion conflicts dockerd '' '' '' podman-docker; echo $?)"
+check "nor with a suffixed one" 1 "$(relation_ok companion conflicts 'docker(x86-64)' '' '' '' podman-docker; echo $?)"
+check "nor with a version" 1 "$(relation_ok companion conflicts docker '>=' 1 '' podman-docker; echo $?)"
+check "podman-docker does not obsolete docker" 1 "$(relation_ok companion obsoletes docker '' '' '' podman-docker; echo $?)"
+check "podman-docker provides its own name with the version of the package" 0 "$(relation_ok companion provides podman-docker = 6:6.2.0+r12-12.glyndor.el9 el9 podman-docker; echo $?)"
+check "podman-docker provides its own name with no version" 0 "$(relation_ok companion provides podman-docker '' '' el9 podman-docker; echo $?)"
+check "podman-docker does not provide docker" 1 "$(relation_ok companion provides docker '' '' el9 podman-docker; echo $?)"
+check "nor podmansh's aliases" 1 "$(relation_ok companion provides podman-shell '' '' el9 podman-docker; echo $?)"
+check "nor podmansh itself" 1 "$(relation_ok companion provides podmansh '' '' el9 podman-docker; echo $?)"
+check "podmansh provides podman-podmansh with the version of the package" 0 "$(relation_ok companion provides podman-podmansh = 6:6.2.0+r12-12.glyndor.el9 el9 podmansh; echo $?)"
+check "podmansh provides podman-shell with the version of the package" 0 "$(relation_ok companion provides podman-shell = 6:6.2.0+r12-12.glyndor.el9 el9 podmansh; echo $?)"
+check "podmansh provides podman-shell with no version" 0 "$(relation_ok companion provides podman-shell '' '' el9 podmansh; echo $?)"
+check "podmansh provides its own name" 0 "$(relation_ok companion provides podmansh = 6:6.2.0+r12-12.glyndor.el9 el9 podmansh; echo $?)"
+check "podmansh does not provide podman-docker" 1 "$(relation_ok companion provides podman-docker '' '' el9 podmansh; echo $?)"
+check "podmansh does not provide docker" 1 "$(relation_ok companion provides docker '' '' el9 podmansh; echo $?)"
+check "podmansh does not provide a near name" 1 "$(relation_ok companion provides podman-shells '' '' el9 podmansh; echo $?)"
+check "podman-shell is not provided with a lower bound" 1 "$(relation_ok companion provides podman-shell '>=' 6.2.0 el9 podmansh; echo $?)"
+check "podman-shell is not provided with a comparison other than =" 1 "$(relation_ok companion provides podman-shell '>' 6.2.0 el9 podmansh; echo $?)"
+check "a companion with no package name is refused its aliases" 1 "$(relation_ok companion provides podman-shell '' '' el9; echo $?)"
+check "a companion with no package name conflicts with nothing" 1 "$(relation_ok companion conflicts docker '' '' el9; echo $?)"
+check "the kind podman may not conflict with the Docker engines" 1 "$(relation_ok podman conflicts docker '' '' el9 podman; echo $?)"
+check "a companion still requires podman with a lower bound" 0 "$(relation_ok companion requires podman '>=' 6.2.0 el9 podmansh; echo $?)"
+# the binding holds even when the expressions are opened to any name
+check "with every expression opened, a companion still refuses another name" 1 "$(CONFIG_DIR="$WORK/open" relation_ok companion conflicts moby-engine-x '' '' '' podman-docker; echo $?)"
+check "and still refuses a docker name to podmansh" 1 "$(CONFIG_DIR="$WORK/open" relation_ok companion conflicts docker '' '' '' podmansh; echo $?)"
+check "and still refuses an alias of podmansh to podman-docker" 1 "$(CONFIG_DIR="$WORK/open" relation_ok companion provides podman-shell '' '' el9 podman-docker; echo $?)"
 check "a rich dependency is allowed only as the exact line of a kind" 0 "$(rich_ok podman requires '(container-selinux if selinux-policy)'; echo $?)"
 check "another expression is not" 1 "$(rich_ok podman requires '(evil if x)'; echo $?)"
 check "nor the same one for another kind" 1 "$(rich_ok static requires '(container-selinux if selinux-policy)'; echo $?)"

@@ -397,7 +397,7 @@ for file in "${rpms[@]}"; do
 					die "$file provides its own name '$rname' with the version '$rversion', not its own $own"
 				fi
 			fi
-			if relation_ok "${X_REL[$i]}" "$rel" "$rname" "$rflags" "$rversion" "${X_ID[$i]}"; then continue; fi
+			if relation_ok "${X_REL[$i]}" "$rel" "$rname" "$rflags" "$rversion" "${X_ID[$i]}" "${f[0]}"; then continue; fi
 			# a service lists the rest of what it may require, product by product, with the comparison and the version
 			if [ "${X_REL[$i]}" = service ] && [ "$rel" = requires ] \
 				&& rows "$CONFIG_DIR/service-requires.txt" | awk -F'\t' -v p="$PRODUCT" -v r="$relname" '$1 == p && $2 == r { f = 1 } END { exit !f }'; then continue; fi

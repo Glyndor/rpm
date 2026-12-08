@@ -110,8 +110,21 @@ resolve_lexical() {
 # than the expression: only the podman kind, only for the distribution id given sixth (leap161 or tumbleweed; none given
 # is a refusal), a versioned provide of libcontainers-default-policy and the obsoletes of both.
 VERSION_RE='^([0-9]+:)?[0-9A-Za-z._+~^-]+$'
-relation_ok() { # <kind> <relation> <name> <comparison> <version> [<distribution id>]
+relation_ok() { # <kind> <relation> <name> <comparison> <version> [<distribution id>] [<package name>]
 	local rule expr form re
+	# The two companions of podman are narrower than their expression too: each name is the relation of one package of the
+	# pair alone (podman-docker conflicts with the Docker engines, podmansh provides its two aliases and, as every package,
+	# its own name). Anything else of these kinds is refused whatever the expression says.
+	if [ "$1" = companion ]; then
+		case "$2:$3:${7:-}" in
+			conflicts:docker:podman-docker | conflicts:docker-latest:podman-docker | conflicts:docker-ce:podman-docker \
+			| conflicts:docker-ee:podman-docker | conflicts:moby-engine:podman-docker) ;;
+			provides:podman-docker:podman-docker | provides:podmansh:podmansh \
+			| provides:podman-shell:podmansh | provides:podman-podmansh:podmansh) ;;
+			requires:* | recommends:* | suggests:* | supplements:* | enhances:*) ;;
+			*) return 1 ;;
+		esac
+	fi
 	case "$3" in
 		libcontainers-default-policy | libcontainers-openSUSE-policy)
 			[ "$1" = podman ] || return 1
