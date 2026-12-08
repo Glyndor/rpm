@@ -66,9 +66,10 @@ check "and no kind has two" 0 "$(rows "$R" | cut -f1,2 | sort | uniq -d | wc -l)
 check "nothing may supplement or enhance another package, in any kind" 10 "$(rows "$R" | awk -F'\t' '($2 == "supplements" || $2 == "enhances") && $3 == "NONE"' | wc -l)"
 check "a static product recommends and suggests nothing" 2 "$(rows "$R" | awk -F'\t' '$1 == "static" && ($2 == "recommends" || $2 == "suggests") && $3 == "NONE"' | wc -l)"
 check "a static product may require only a short list" 0 "$(rows "$R" | awk -F'\t' '$1 == "static" && $2 == "requires" && $3 == ".*"' | wc -l)"
-check "conflicts are never allowed" "" "$(rows "$R" | awk -F'\t' '$2 == "conflicts" && $3 != "NONE"')"
-check "only podman and the docker companion may obsolete anything" "companion podman" \
-	"$(rows "$R" | awk -F'\t' '$2 == "obsoletes" && $3 != "NONE" { print $1 }' | sort | tr '\n' ' ' | sed 's/ $//')"
+check "only the companion of podman may conflict, and only with the Docker engines" "companion	docker|docker-latest|docker-ce|docker-ee|moby-engine" \
+	"$(rows "$R" | awk -F'\t' '$2 == "conflicts" && $3 != "NONE" { print $1 "\t" $3 }')"
+check "only podman may obsolete anything" "podman" \
+	"$(rows "$R" | awk -F'\t' '$2 == "obsoletes" && $3 != "NONE" { print $1 }')"
 check "a static product obsoletes nothing" NONE "$(rows "$R" | awk -F'\t' '$1 == "static" && $2 == "obsoletes" { print $3 }')"
 check "a service has the rules of a static product, but for what it requires" "" \
 	"$(diff <(rows "$R" | awk -F'\t' '$1 == "static" && $2 != "requires" { print $2 "\t" $3 }') <(rows "$R" | awk -F'\t' '$1 == "service" && $2 != "requires" { print $2 "\t" $3 }'))"
