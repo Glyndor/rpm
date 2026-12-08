@@ -113,13 +113,13 @@ VERSION_RE='^([0-9]+:)?[0-9A-Za-z._+~^-]+$'
 relation_ok() { # <kind> <relation> <name> <comparison> <version> [<distribution id>] [<package name>]
 	local rule expr form re
 	# The two companions of podman are narrower than their expression too: each name is the relation of one package of the
-	# pair alone (podman-docker conflicts with the Docker engines, podmansh provides its two aliases and, as every package,
+	# pair alone (podman-docker conflicts with the Docker engines and provides its config() name, podmansh provides its two aliases and, as every package,
 	# its own name). Anything else of these kinds is refused whatever the expression says.
 	if [ "$1" = companion ]; then
 		case "$2:$3:${7:-}" in
 			conflicts:docker:podman-docker | conflicts:docker-latest:podman-docker | conflicts:docker-ce:podman-docker \
 			| conflicts:docker-ee:podman-docker | conflicts:moby-engine:podman-docker) ;;
-			provides:podman-docker:podman-docker | provides:podmansh:podmansh \
+			provides:podman-docker:podman-docker | provides:config\(podman-docker\):podman-docker | provides:podmansh:podmansh \
 			| provides:podman-shell:podmansh | provides:podman-podmansh:podmansh) ;;
 			requires:* | recommends:* | suggests:* | supplements:* | enhances:*) ;;
 			*) return 1 ;;

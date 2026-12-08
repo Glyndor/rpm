@@ -93,6 +93,25 @@ check "every path rule is anchored under /usr, /etc or /var" 0 "$(rows "$PA" | c
 check "nothing but the folder /etc/containers itself may be under it, in any kind" 0 "$(rows "$PA" | grep -E '/etc/containers' | grep -vc 'dir:')"
 check "no path rule reaches a folder of the package manager" 0 "$(rows "$PA" | cut -f2 | grep -cE '^/etc/(yum\.repos\.d|zypp|pki|dnf|pacman)|^/usr/lib/rpm|^/usr/share/pacman')"
 check "a static product may install its man pages, licence, completions and units" 1 "$(rows "$PA" | grep -c 'static.*vendor_completions')"
+# The exact paths the Podman packages install, one by one: the rules that are a literal path and nothing else. Any
+# other rule is a pattern, so a new literal path has to be pinned here by name, and a wildcard cannot slip in as one.
+check "the literal paths of the Podman packages are exactly these, bound to their kind" \
+	"$(printf '%s\t%s\n' \
+		companion /etc/profile.d/podman-docker.csh \
+		companion /etc/profile.d/podman-docker.sh \
+		companion /usr/share/user-tmpfiles.d/podman-docker.conf \
+		extra /usr/bin/passt-repair \
+		extra /usr/bin/pesto \
+		extra /usr/include/libcrun.h \
+		extra /usr/libexec/podman \
+		extra /usr/libexec/podman/catatonit \
+		extra /usr/share/man/man1/pesto.1 \
+		podman /usr/lib/systemd/system/netavark-dhcp-proxy.service \
+		podman /usr/lib/systemd/system/netavark-dhcp-proxy.socket \
+		podman /usr/lib/systemd/system/netavark-firewalld-reload.service \
+		podman /usr/lib/systemd/system/netavark-nftables-reload.service \
+		podman /usr/share/man/man5/quadlet.5 | sort)" \
+	"$(rows "$PA" | awk -F'\t' '$2 ~ /^\/[A-Za-z0-9._\/-]+$/ && $2 !~ /NAME/ { print $1 "\t" $2 }' | sort)"
 SC="$HERE/config/scriptlets.txt"
 check "exactly seven scriptlet rows are listed, one per podman id" 7 "$(rows "$SC" | wc -l)"
 check "the rows are the podman ids, and no service is listed yet" "amzn2023 el10 el9 fc44 fc45 leap161 tumbleweed" \

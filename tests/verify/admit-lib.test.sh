@@ -105,6 +105,11 @@ check "podman-shell is not provided with a lower bound" 1 "$(relation_ok compani
 check "podman-shell is not provided with a comparison other than =" 1 "$(relation_ok companion provides podman-shell '>' 6.2.0 el9 podmansh; echo $?)"
 check "a companion with no package name is refused its aliases" 1 "$(relation_ok companion provides podman-shell '' '' el9; echo $?)"
 check "a companion with no package name conflicts with nothing" 1 "$(relation_ok companion conflicts docker '' '' el9; echo $?)"
+check "podman-docker provides its config() name with the version of the package" 0 "$(relation_ok companion provides 'config(podman-docker)' = 6:6.2.0+r12-12.glyndor.el9 el9 podman-docker; echo $?)"
+check "podman-docker provides its config() name with no version" 0 "$(relation_ok companion provides 'config(podman-docker)' '' '' el9 podman-docker; echo $?)"
+check "another companion does not provide config(podman-docker)" 1 "$(relation_ok companion provides 'config(podman-docker)' = 6:6.2.0+r12-12.glyndor.el9 el9 podmansh; echo $?)"
+check "and not with the open expressions either" 1 "$(CONFIG_DIR="$WORK/open" relation_ok companion provides 'config(podman-docker)' = 6:6.2.0+r12-12.glyndor.el9 el9 podmansh; echo $?)"
+check "podmansh does not provide config(podmansh), which its rpm does not declare" 1 "$(relation_ok companion provides 'config(podmansh)' = 6:6.2.0+r12-12.glyndor.el9 el9 podmansh; echo $?)"
 check "the kind podman may not conflict with the Docker engines" 1 "$(relation_ok podman conflicts docker '' '' el9 podman; echo $?)"
 check "a companion still requires podman with a lower bound" 0 "$(relation_ok companion requires podman '>=' 6.2.0 el9 podmansh; echo $?)"
 # the binding holds even when the expressions are opened to any name
