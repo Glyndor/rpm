@@ -14,18 +14,23 @@
 # `=` and a version) and LOWERBOUND (none, or `>=`, `=` or `>` and a version; never `<` or `<=`, which force a host to an old
 # version). The Podman kinds name no version for what they obsolete: it is unversioned in the contract.
 #
+# The two policy packages of openSUSE (libcontainers-default-policy, libcontainers-openSUSE-policy) are narrower than the
+# expression says: relation_ok of admit-lib.sh allows them to the podman package of leap161 and tumbleweed alone. The two
+# companions of podman are narrower too: relation_ok binds each name to the one package of the pair that declares it
+# (podman-docker conflicts with the Docker engines; podmansh provides podman-shell and podman-podmansh), as the podman spec does.
+#
 # kind <TAB> relation <TAB> name expression <TAB> form
-podman	provides	(podman|podman-remote|podman-quadlet|podman-catatonit|podman-manpages|podman-podmansh|podman-shell|podmansh|netavark|aardvark-dns|containers-common|containers-common-extra|skopeo-containers|libcontainers-common|libcontainers-image|libcontainers-storage|libcontainers-policy|registries-conf|container-network-stack)(\(.*\))?	PROVIDED
-podman	obsoletes	(podman-remote|podman-quadlet|podman-machine|podman-tests|podman-catatonit|netavark-tests|aardvark-dns-tests|netavark|aardvark-dns|containers-common|containers-common-extra|skopeo-containers|libcontainers-common|libcontainers-image|libcontainers-storage|libcontainers-policy|registries-conf)	NONE
+podman	provides	((podman|podman-remote|podman-quadlet|podman-catatonit|podman-manpages|podman-podmansh|podman-shell|podmansh|netavark|aardvark-dns|containers-common|containers-common-extra|skopeo-containers|libcontainers-common|libcontainers-image|libcontainers-storage|libcontainers-policy|registries-conf|container-network-stack)(\(.*\))?|libcontainers-default-policy)	PROVIDED
+podman	obsoletes	(podman-remote|podman-quadlet|podman-machine|podman-tests|podman-catatonit|netavark-tests|aardvark-dns-tests|netavark|aardvark-dns|containers-common|containers-common-extra|skopeo-containers|libcontainers-common|libcontainers-image|libcontainers-storage|libcontainers-policy|libcontainers-default-policy|libcontainers-openSUSE-policy|registries-conf)	NONE
 podman	conflicts	NONE	NONE
 podman	requires	.*	LOWERBOUND
 podman	recommends	.*	LOWERBOUND
 podman	suggests	.*	LOWERBOUND
 podman	supplements	NONE	NONE
 podman	enhances	NONE	NONE
-companion	provides	(podman-docker|podmansh|docker)(\(.*\))?	PROVIDED
-companion	obsoletes	docker	NONE
-companion	conflicts	NONE	NONE
+companion	provides	podman-docker|podmansh|podman-shell|podman-podmansh	PROVIDED
+companion	obsoletes	NONE	NONE
+companion	conflicts	docker|docker-latest|docker-ce|docker-ee|moby-engine	NONE
 companion	requires	.*	LOWERBOUND
 companion	recommends	.*	LOWERBOUND
 companion	suggests	.*	LOWERBOUND

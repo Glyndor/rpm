@@ -37,9 +37,11 @@ out="$(admit podup v1.2.3 "$WORK/base")"; check "a static release is admitted" 0
 check "both packages are named" 2 "$(printf '%s' "$out" | grep -c '^admitted podup-')"
 fx_static_release "$WORK/noarch" epistle-panel 0.9.1 noarch
 out="$(admit epistle-panel v0.9.1 "$WORK/noarch")"; check "a noarch product is admitted" 0 "$?"
-fx_podman_release "$WORK/podman" 6.2.0 12
+FX_PODMAN_SCRIPTLETS=new fx_podman_release "$WORK/podman" 6.2.0 12
 out="$(admit podman v6.2.0+r12 "$WORK/podman")"; rc=$?
-check "the whole Podman set is admitted" 0 "$rc"
+check "the whole Podman set, with the scriptlets of Glyndor/podman pull request 135, is admitted by the rows of config/scriptlets.txt" 0 "$rc"
+FX_PODMAN_SCRIPTLETS=old fx_podman_release "$WORK/podman-old" 6.2.0 12
+refused "the Podman set with the scriptlets of e7f7909, which config/scriptlets.txt does not list" podman v6.2.0+r12 "$WORK/podman-old" "does not list"
 want=0
 while IFS=$'\t' read -r _ _ akind _; do [ "$akind" = noarch ] && want=$((want + 1)) || want=$((want + 2)); done \
 	< <(grep -vE '^[[:space:]]*(#|$)' "$HERE/config/podman-packages.txt")
@@ -230,6 +232,134 @@ copy "$WORK/podman"; rm "$WORK/r/podmansh-6.2.0+r12-12.glyndor.fc45.noarch.rpm"*
 fx_sign "$WORK/r/crun-1.32-12.glyndor.leap161.x86_64.rpm"; cp "$WORK/r/crun-1.31-12.glyndor.leap161.x86_64.rpm.sig" "$WORK/r/crun-1.32-12.glyndor.leap161.x86_64.rpm.sig"
 refused "two files for one package of the set, with the count unchanged" podman v6.2.0+r12 "$WORK/r" "two files stand for crun leap161 x86_64"
 refused "a Podman set under the tag of another revision" podman v6.2.0+r11 "$WORK/podman" "is not a file the contract names"
+
+# --- the scriptlets of podman, against the fixture digests --------------------------------------------------------------
+# The two sections of the podman spec as written there (percent signs doubled; rpm halves them), without their directive
+# lines. The production config/scriptlets.txt lists no podman row, so the canonical text is refused by it. The fixture rows
+# added to a copy of the config (fixture_config) are what admits the text here; no digest is ever added to config/.
+PRE="$(cat <<'SPEC'
+if ! rpm -q --qf '%%{VENDOR}\n' podman 2> /dev/null | grep -qx Glyndor; then
+	# A glob and not find: the minimal images of Amazon Linux, Leap and Tumbleweed have no findutils, a scriptlet that
+	# used it saved nothing there without a word (measured on 2026-11-24 on Leap 16.1: registries.conf and policy.json
+	# were left as .rpmsave and the update lost what the administrator wrote). Three levels cover what
+	# /etc/containers holds (registries.conf.d, certs.d/<host>, oci/hooks.d).
+	for f in /etc/containers/* /etc/containers/*/* /etc/containers/*/*/*; do
+		[ -f "$f" ] || continue
+		rpm -qf "$f" > /dev/null 2>&1 || continue
+		if rpm -Vf "$f" 2> /dev/null | grep -Eq "^.{2}5.* $f\$" \
+			|| rpm -qf --qf '[%%{FILENAMES} %%{FILEFLAGS:fflags}\n]' "$f" 2> /dev/null | grep -Eq "^$f [a-zA-Z]*g"; then
+			cp -p "$f" "$f.glyndor-saved"
+		fi
+	done
+fi
+exit 0
+SPEC
+)"
+POST="$(cat <<'SPEC'
+for s in /etc/containers/*.glyndor-saved /etc/containers/*/*.glyndor-saved /etc/containers/*/*/*.glyndor-saved; do
+	[ -f "$s" ] || continue
+	f="${s%%.glyndor-saved}"
+	if [ -e "$f" ]; then
+		rm -f "$s"
+	else
+		mv "$s" "$f"
+		echo "podman: kept your $f, which a package that podman replaces had" >&2
+	fi
+done
+exit 0
+SPEC
+)"
+ids="$(grep -vE '^[[:space:]]*(#|$)' "$HERE/config/podman-packages.txt" | cut -f1 | sort -u | tr '\n' ' ')"
+policy_provide="podman;libcontainers-default-policy = 0.70.0"
+policy_obsoletes="libcontainers-default-policy;libcontainers-openSUSE-policy"
+one_config() { # <dir> <id> <name>: a copy of config/ whose Podman set is the rows of one package name, of one id or of all
+	rm -rf "$1"; mkdir "$1"; cp "$HERE/config/"* "$1/"
+	awk -F'\t' -v i="$2" -v n="$3" '/^[[:space:]]*(#|$)/ || ((i == "" || $1 == i) && $2 == n)' "$HERE/config/podman-packages.txt" > "$1/podman-packages.txt"
+}
+DIGEST=c77e319b795e96b148e1168ee1cb467bad45c36d13d7519cc391caab94b8a5f5 # the digest the admission computes for the canonical PRE and POST
+fixture_config() { # <dir> <id> <name>: one_config, plus the fixture digest listed for each id of the set (or for the one given)
+	one_config "$1" "$2" "$3"
+	for i in ${2:-$ids}; do printf 'podman:%s\t%s\n' "$i" "$DIGEST" >> "$1/scriptlets.txt"; done
+}
+core_rpm() { # <dir> <id> <arch> [fx_rpm key=value ...]: the podman package of an id, with the canonical scriptlets unless a key replaces them
+	local dir="$1" id="$2" arch="$3" epoch prov=podman obs=""; shift 3
+	epoch="$(awk -F'\t' -v i="$id" '$1 == i && $2 == "podman" { print $4 }' "$HERE/config/podman-packages.txt")"
+	case "$id" in leap161 | tumbleweed) prov="$policy_provide"; obs="$policy_obsoletes" ;; esac
+	fx_rpm "$dir" podman 6.2.0+r12 "12.glyndor.$id" "$arch" epoch="$epoch" provides="$prov" obsoletes="$obs" pretrans="$PRE" posttrans="$POST" "$@"
+	fx_sign "$dir/podman-6.2.0+r12-12.glyndor.$id.$arch.rpm"
+}
+admit_with() { "$ADMIT" --config "$1" --keyring "$WORK/keyring" podman v6.2.0+r12 "$2" 2>&1; } # <config> <dir>
+mkdir "$WORK/core"
+for id in $ids; do for arch in x86_64 aarch64; do core_rpm "$WORK/core" "$id" "$arch"; done; done
+one_config "$WORK/cfgprod" "" podman
+out="$(admit_with "$WORK/cfgprod" "$WORK/core")"; rc=$?
+check "the canonical scriptlets are refused with the production config, which lists none" 1 "$rc"
+check "and the refusal names the key of the first id" 1 "$(printf '%s' "$out" | grep -c "does not list for 'podman:")"
+
+fixture_config "$WORK/cfgcore" "" podman
+out="$(admit_with "$WORK/cfgcore" "$WORK/core")"; check "the fixture digests admit the scriptlets of every id and architecture" 0 "$?"
+check "all fourteen packages" 14 "$(printf '%s' "$out" | grep -c '^admitted podman-.*\.rpm$')"
+
+fixture_config "$WORK/cfgleap" leap161 podman
+mkdir "$WORK/leap"; for arch in x86_64 aarch64; do cp "$WORK/core/podman-6.2.0+r12-12.glyndor.leap161.$arch.rpm"* "$WORK/leap/"; done
+out="$(admit_with "$WORK/cfgleap" "$WORK/leap")"; check "the set of one id is admitted before it is damaged" 0 "$?"
+sed -i '/^podman:leap161\t/d' "$WORK/cfgleap/scriptlets.txt"
+out="$(admit_with "$WORK/cfgleap" "$WORK/leap")"; rc=$?
+check "without the fixture row of its id the same package is refused" 1 "$rc"
+check "naming the key" 1 "$(printf '%s' "$out" | grep -c "does not list for 'podman:leap161'")"
+fixture_config "$WORK/cfgleap" leap161 podman
+
+changed() { # <description> <fragment> [fx_rpm key=value ...]: one package of the set rebuilt and signed again
+	local d="$1" frag="$2" out rc=0; shift 2
+	rm -rf "$WORK/r"; cp -r "$WORK/leap" "$WORK/r"
+	core_rpm "$WORK/r" leap161 aarch64 "$@"
+	out="$(admit_with "$WORK/cfgleap" "$WORK/r")" || rc=$?
+	check "$d: refused" 1 "$rc"
+	check "$d: says why" 1 "$(printf '%s' "$out" | grep -cF -- "$frag")"
+}
+unlisted="that config/scriptlets.txt does not list for 'podman:leap161'"
+changed "a changed pretrans" "$unlisted" pretrans="$PRE"$'\ntrue'
+changed "a changed posttrans" "$unlisted" posttrans="$POST"$'\ntrue'
+changed "no pretrans" "$unlisted" pretrans=
+changed "no posttrans" "$unlisted" posttrans=
+changed "one more scriptlet" "carries a POSTIN scriptlet" post=true
+changed "another interpreter" "has the interpreter '/bin/bash' in PRETRANSPROG" pretrans= posttrans="$POST"$'\n%pretrans -p /bin/bash\n'"$PRE"
+changed "a trigger" "carries a trigger" trigger=bash
+
+# the policy packages of openSUSE: the records admitted above for leap161 and tumbleweed, and nothing near them
+forbidden="which is not a name, a comparison and a version the contract allows"
+changed "an openSUSE policy provide" "$forbidden" provides="podman;libcontainers-openSUSE-policy = 0.70.0"
+changed "a bare provide of the default policy" "$forbidden" provides="podman;libcontainers-default-policy"
+changed "a lower bounded provide of the default policy" "$forbidden" provides="podman;libcontainers-default-policy >= 0.70.0"
+changed "a versioned obsolete of the default policy" "$forbidden" obsoletes="libcontainers-default-policy < 1;libcontainers-openSUSE-policy"
+changed "a versioned obsolete of the openSUSE policy" "$forbidden" obsoletes="libcontainers-default-policy;libcontainers-openSUSE-policy < 1"
+changed "an unreviewed policy provide" "$forbidden" provides="podman;libcontainers-unreviewed-policy = 0.70.0"
+changed "an unreviewed policy obsolete" "$forbidden" obsoletes="libcontainers-unreviewed-policy"
+changed "an obsolete of openssh" "$forbidden" obsoletes="openssh"
+
+elsewhere() { # <description> <id> <package name> <config id> <version> <arch,arch|noarch> <relation key=value>
+	local d="$1" id="$2" name="$3" cid="$4" ver="$5" arch out rc=0 epoch; shift 5
+	one_config "$WORK/cfge" "$id" "$name"
+	epoch="$(awk -F'\t' -v i="$id" -v n="$name" '$1 == i && $2 == n { print $4 }' "$WORK/cfge/podman-packages.txt")"
+	sed -i "s/^$id\t/$cid\t/" "$WORK/cfge/podman-packages.txt"
+	rm -rf "$WORK/r"; mkdir "$WORK/r"
+	for arch in ${1//,/ }; do
+		fx_rpm "$WORK/r" "$name" "$ver" "12.glyndor.$cid" "$arch" epoch="$epoch" provides="$name" "$2"
+		fx_sign "$WORK/r/$name-$ver-12.glyndor.$cid.$arch.rpm"
+	done
+	out="$(admit_with "$WORK/cfge" "$WORK/r")" || rc=$?
+	check "$d: refused" 1 "$rc"
+	check "$d: says why" 1 "$(printf '%s' "$out" | grep -cF -- "$forbidden")"
+}
+for rel in "provides=podman;libcontainers-default-policy = 0.70.0" obsoletes=libcontainers-default-policy obsoletes=libcontainers-openSUSE-policy; do
+	elsewhere "fc45, $rel" fc45 podman fc45 6.2.0+r12 x86_64,aarch64 "$rel"
+	elsewhere "an unknown id, $rel" leap161 podman other 6.2.0+r12 x86_64,aarch64 "$rel"
+done
+elsewhere "the docker companion obsoletes the default policy" leap161 podman-docker leap161 6.2.0+r12 noarch obsoletes=libcontainers-default-policy
+elsewhere "an extra obsoletes the openSUSE policy" leap161 crun leap161 1.31 x86_64,aarch64 obsoletes=libcontainers-openSUSE-policy
+copy "$WORK/base"; fx_rpm "$WORK/r" podup 1.2.3 1.glyndor.any aarch64 provides=podup obsoletes=libcontainers-default-policy
+fx_sign "$WORK/r/$base_a"
+refused "a static product obsoletes the default policy" podup v1.2.3 "$WORK/r" "$forbidden"
 
 # --- the file is the one that was verified --------------------------------------------------------
 mkdir "$WORK/bin"

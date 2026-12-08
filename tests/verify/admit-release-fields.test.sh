@@ -138,10 +138,25 @@ verdict "a podman that obsoletes the C library" podman v6.2.0+r12 "obsoletes 'gl
 variant "$WORK/podman" "$PF" podman 6.2.0+r12 12.glyndor.el9 x86_64 epoch=6 provides=podman conflicts=podman-docker
 verdict "a podman that conflicts with its own companion" podman v6.2.0+r12 "conflicts 'podman-docker||'"
 DF="podman-docker-6.2.0+r12-12.glyndor.el9.noarch.rpm"
+variant "$WORK/podman" "$DF" podman-docker 6.2.0+r12 12.glyndor.el9 noarch epoch=6 provides="podman-docker" conflicts="docker docker-latest docker-ce docker-ee moby-engine"
+accepted "podman-docker conflicting with the Docker engines the spec names" podman v6.2.0+r12
 variant "$WORK/podman" "$DF" podman-docker 6.2.0+r12 12.glyndor.el9 noarch epoch=6 provides="podman-docker docker"
-accepted "podman-docker providing docker" podman v6.2.0+r12
+verdict "podman-docker providing docker, which the spec does not" podman v6.2.0+r12 "provides 'docker||'"
+variant "$WORK/podman" "$DF" podman-docker 6.2.0+r12 12.glyndor.el9 noarch epoch=6 provides="podman-docker" conflicts="podmansh"
+verdict "podman-docker conflicting with podmansh" podman v6.2.0+r12 "conflicts 'podmansh||'"
+variant "$WORK/podman" "$DF" podman-docker 6.2.0+r12 12.glyndor.el9 noarch epoch=6 provides="podman-docker;podman-shell = 6:6.2.0+r12-12.glyndor.el9"
+verdict "podman-docker providing the alias of podmansh" podman v6.2.0+r12 "provides 'podman-shell|"
 variant "$WORK/podman" "$DF" podman-docker 6.2.0+r12 12.glyndor.el9 noarch epoch=6 provides="podman-docker podman"
 verdict "podman-docker claiming to be podman" podman v6.2.0+r12 "provides 'podman||'"
+SF="podmansh-6.2.0+r12-12.glyndor.el9.noarch.rpm"
+variant "$WORK/podman" "$SF" podmansh 6.2.0+r12 12.glyndor.el9 noarch epoch=6 provides="podmansh;podman-shell = 6:6.2.0+r12-12.glyndor.el9;podman-podmansh = 6:6.2.0+r12-12.glyndor.el9" symlink=/usr/bin/podmansh:podman
+accepted "podmansh providing the two aliases the spec names" podman v6.2.0+r12
+variant "$WORK/podman" "$SF" podmansh 6.2.0+r12 12.glyndor.el9 noarch epoch=6 provides="podmansh;docker" symlink=/usr/bin/podmansh:podman
+verdict "podmansh providing docker" podman v6.2.0+r12 "provides 'docker||'"
+variant "$WORK/podman" "$SF" podmansh 6.2.0+r12 12.glyndor.el9 noarch epoch=6 provides="podmansh;podman-docker" symlink=/usr/bin/podmansh:podman
+verdict "podmansh providing the name of podman-docker" podman v6.2.0+r12 "provides 'podman-docker||'"
+variant "$WORK/podman" "$SF" podmansh 6.2.0+r12 12.glyndor.el9 noarch epoch=6 provides="podmansh" conflicts="docker" symlink=/usr/bin/podmansh:podman
+verdict "podmansh conflicting with the Docker engine" podman v6.2.0+r12 "conflicts 'docker||'"
 variant "$WORK/podman" "$PF" podman 6.2.0+r12 12.glyndor.el9 x86_64 epoch=6 provides=podman requires="crun conmon" file=/usr/bin/podman
 accepted "a podman that requires its runtime and has /usr/bin/podman" podman v6.2.0+r12
 variant "$WORK/podman" "$PF" podman 6.2.0+r12 12.glyndor.el9 x86_64 epoch=6 provides=podman file=/etc/containers/containers.conf

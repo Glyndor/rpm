@@ -19,7 +19,8 @@ rows() { grep -vE '^[[:space:]]*(#|$)' "$1"; }
 check "the channel serves exactly the six products" \
 	"epistle epistle-panel helmly helmly-agent podman podup" "$(rows "$HERE/config/products.txt" | cut -f1 | sort | tr '\n' ' ' | sed 's/ $//')"
 check "every product row has five fields" 0 "$(rows "$HERE/config/products.txt" | awk -F'\t' 'NF != 5' | wc -l)"
-check "every product is attested against its tag" "tag" "$(rows "$HERE/config/products.txt" | cut -f5 | sort -u)"
+check "podman is attested against main, where its release runs" "refs/heads/main" "$(rows "$HERE/config/products.txt" | awk -F'\t' '$1 == "podman" { print $5 }')"
+check "every other product is attested against its tag" "tag" "$(rows "$HERE/config/products.txt" | awk -F'\t' '$1 != "podman" { print $5 }' | sort -u)"
 check "the kinds in use are podman and static; service is for the first product that installs a unit" "podman static" "$(rows "$HERE/config/products.txt" | cut -f2 | sort -u | tr '\n' ' ' | sed 's/ $//')"
 check "only podman has the podman kind" "podman" "$(rows "$HERE/config/products.txt" | awk -F'\t' '$2 == "podman" { print $1 }')"
 check "no product is a service yet, until epistle ships a unit" "" "$(rows "$HERE/config/products.txt" | awk -F'\t' '$2 == "service" { print $1 }')"
@@ -65,9 +66,10 @@ check "and no kind has two" 0 "$(rows "$R" | cut -f1,2 | sort | uniq -d | wc -l)
 check "nothing may supplement or enhance another package, in any kind" 10 "$(rows "$R" | awk -F'\t' '($2 == "supplements" || $2 == "enhances") && $3 == "NONE"' | wc -l)"
 check "a static product recommends and suggests nothing" 2 "$(rows "$R" | awk -F'\t' '$1 == "static" && ($2 == "recommends" || $2 == "suggests") && $3 == "NONE"' | wc -l)"
 check "a static product may require only a short list" 0 "$(rows "$R" | awk -F'\t' '$1 == "static" && $2 == "requires" && $3 == ".*"' | wc -l)"
-check "conflicts are never allowed" "" "$(rows "$R" | awk -F'\t' '$2 == "conflicts" && $3 != "NONE"')"
-check "only podman and the docker companion may obsolete anything" "companion podman" \
-	"$(rows "$R" | awk -F'\t' '$2 == "obsoletes" && $3 != "NONE" { print $1 }' | sort | tr '\n' ' ' | sed 's/ $//')"
+check "only the companion of podman may conflict, and only with the Docker engines" "companion	docker|docker-latest|docker-ce|docker-ee|moby-engine" \
+	"$(rows "$R" | awk -F'\t' '$2 == "conflicts" && $3 != "NONE" { print $1 "\t" $3 }')"
+check "only podman may obsolete anything" "podman" \
+	"$(rows "$R" | awk -F'\t' '$2 == "obsoletes" && $3 != "NONE" { print $1 }')"
 check "a static product obsoletes nothing" NONE "$(rows "$R" | awk -F'\t' '$1 == "static" && $2 == "obsoletes" { print $3 }')"
 check "a service has the rules of a static product, but for what it requires" "" \
 	"$(diff <(rows "$R" | awk -F'\t' '$1 == "static" && $2 != "requires" { print $2 "\t" $3 }') <(rows "$R" | awk -F'\t' '$1 == "service" && $2 != "requires" { print $2 "\t" $3 }'))"
@@ -91,7 +93,13 @@ check "every path rule is anchored under /usr, /etc or /var" 0 "$(rows "$PA" | c
 check "nothing but the folder /etc/containers itself may be under it, in any kind" 0 "$(rows "$PA" | grep -E '/etc/containers' | grep -vc 'dir:')"
 check "no path rule reaches a folder of the package manager" 0 "$(rows "$PA" | cut -f2 | grep -cE '^/etc/(yum\.repos\.d|zypp|pki|dnf|pacman)|^/usr/lib/rpm|^/usr/share/pacman')"
 check "a static product may install its man pages, licence, completions and units" 1 "$(rows "$PA" | grep -c 'static.*vendor_completions')"
-check "no scriptlet text is listed yet: the Podman scriptlets and the first service are not here" 0 "$(rows "$HERE/config/scriptlets.txt" | wc -l)"
+SC="$HERE/config/scriptlets.txt"
+check "exactly seven scriptlet rows are listed, one per podman id" 7 "$(rows "$SC" | wc -l)"
+check "the rows are the podman ids, and no service is listed yet" "amzn2023 el10 el9 fc44 fc45 leap161 tumbleweed" \
+	"$(rows "$SC" | awk -F'\t' '$1 ~ /^podman:/ { sub(/^podman:/, "", $1); print $1 }' | sort | tr '\n' ' ' | sed 's/ $//')"
+check "every row lists the digest of the podman.spec text of Glyndor/podman pull request 135 (merged)" 0 \
+	"$(rows "$SC" | awk -F'\t' '$2 != "3e4fe77ab313f0ac2dc9aa92371bdf89debfca3914d86fe0af6db2b449638c74"' | wc -l)"
+check "every scriptlet row is a key and a sha256, and nothing else" 0 "$(rows "$SC" | grep -vcP '^[a-z0-9:-]+\t[0-9a-f]{64}$')"
 check "a service has the paths of a static product" "" "$(diff <(rows "$PA" | awk -F'\t' '$1 == "static" { print $2 }') <(rows "$PA" | awk -F'\t' '$1 == "service" { print $2 }'))"
 
 # --- keys --------------------------------------------------------------------------------------

@@ -39,7 +39,7 @@ check "the deb is never asked for" 0 "$(grep -c 'deb' "$FAKE_GH_LOG")"
 check "each file is downloaded by its exact name" 2 "$(grep -c -- '--pattern podup-1.2.3-1.glyndor.any.x86_64.rpm' "$FAKE_GH_LOG")"
 check "the attestation of the rpm is checked against the product's workflow, the tag, its commit, and no self hosted runner" 1 \
 	"$(grep -c "attestation verify $WORK/out/$R --repo Glyndor/podup --signer-workflow Glyndor/podup/.github/workflows/release.yml --deny-self-hosted-runners --source-ref refs/tags/v1.2.3 --source-digest $SHA\$" "$FAKE_GH_LOG")"
-check "the commit of the tag is asked for" 1 "$(grep -c '^api repos/Glyndor/podup/commits/v1.2.3 --jq .sha$' "$FAKE_GH_LOG")"
+check "the commit of the tag is asked for by the tag ref" 1 "$(grep -c '^api repos/Glyndor/podup/commits/refs/tags/v1.2.3 --jq .sha$' "$FAKE_GH_LOG")"
 check "the attestation of the signature is checked too" 1 "$(grep -c "attestation verify $WORK/out/$R.sig " "$FAKE_GH_LOG")"
 check "the other workflow file name of helmly is read from the config" 1 \
 	"$(view v1.2.3 helmly-1.2.3-1.glyndor.any.x86_64.rpm:4; : > "$FAKE_GH_LOG"; mkdir -p "$WORK/o2"; rm -f "$WORK/o2"/*
@@ -85,7 +85,8 @@ out="$(FAKE_GH_ATTEST_REF=refs/tags/v1.2.3 FAKE_GH_ATTEST_SHA=$SHA fetch podup v
 mkdir -p "$WORK/cfg"; cp "$HERE/config/"* "$WORK/cfg/"; sed -i 's/^\(podup\t.*\t\)tag$/\1refs\/heads\/main/' "$WORK/cfg/products.txt"
 rm -rf "$WORK/out"; mkdir "$WORK/out"; : > "$FAKE_GH_LOG"
 FAKE_GH_ATTEST_REF=refs/heads/main "$FETCH" --config "$WORK/cfg" podup v1.2.3 "$WORK/out" > /dev/null 2>&1; check "a product that releases from main is attested against that ref" 0 "$?"
-check "and no tag commit is asked for" 0 "$(grep -c '^api ' "$FAKE_GH_LOG")"
+check "the commit of the release tag is asked for there too" 1 "$(grep -c '^api repos/Glyndor/podup/commits/refs/tags/v1.2.3 --jq .sha$' "$FAKE_GH_LOG")"
+check "and passed with the ref as the source digest" 1 "$(grep -c -- "attestation verify $WORK/out/$R .*--source-ref refs/heads/main --source-digest $SHA\$" "$FAKE_GH_LOG")"
 sed -i 's/refs\/heads\/main$/main/' "$WORK/cfg/products.txt"
 rm -rf "$WORK/out"; mkdir "$WORK/out"
 "$FETCH" --config "$WORK/cfg" podup v1.2.3 "$WORK/out" > /dev/null 2>&1; check "a source ref that is neither tag nor a full ref is refused" 1 "$?"
@@ -122,6 +123,29 @@ rc=0; o="$(ADMIT_MAX_TOTAL_BYTES=50 fetch podup v1.2.3)" || rc=$?
 check "a listing that says 4 bytes over a file of 100 is caught by what arrived" 1 "$rc"
 check "and says what the files weigh" 1 "$(printf '%s' "$o" | grep -c 'downloaded so far weigh')"
 printf 'data' > "$WORK/src/$R"
+
+# --- podman releases from a dispatch on main: the committed configuration, the ref and the commit of the tag ------------
+M="podman-6.2.0+r12-12.glyndor.fc45.x86_64.rpm"
+printf 'data' > "$WORK/src/$M"; printf 'data' > "$WORK/src/$M.sig"
+view v6.2.0+r12 "$M:4" "$M.sig:4"
+podman_fetch() { FAKE_GH_ATTEST_REF=refs/heads/main FAKE_GH_ATTEST_SHA="$SHA" fetch podman v6.2.0+r12; }
+out="$(podman_fetch)"; check "a podman release attested on main at the commit of its tag is fetched" 0 "$?"
+check "the commit of its tag is asked for by the tag ref" 1 "$(grep -c '^api repos/Glyndor/podman/commits/refs/tags/v6.2.0+r12 --jq .sha$' "$FAKE_GH_LOG")"
+for f in "$M" "$M.sig"; do
+	check "the exact verification of $f" 1 \
+		"$(grep -cxF -- "attestation verify $WORK/out/$f --repo Glyndor/podman --signer-workflow Glyndor/podman/.github/workflows/release.yml --deny-self-hosted-runners --source-ref refs/heads/main --source-digest $SHA" "$FAKE_GH_LOG")"
+done
+for ref in refs/tags/v6.2.0+r12 refs/heads/other; do
+	out="$(FAKE_GH_ATTEST_REF="$ref" fetch podman v6.2.0+r12)"; check "a podman attestation made on $ref is refused" 1 "$?"
+done
+out="$(FAKE_GH_ATTEST_REF=refs/heads/main FAKE_GH_ATTEST_SHA=ffffffffffffffffffffffffffffffffffffffff fetch podman v6.2.0+r12)"
+check "a podman attestation of another commit is refused" 1 "$?"
+out="$(FAKE_GH_SHA='' podman_fetch)"; check "a podman tag whose commit cannot be resolved is refused" 1 "$?"
+out="$(FAKE_GH_SHA=notasha podman_fetch)"; check "a podman commit that is not a full SHA is refused" 1 "$?"
+check "and no attestation is asked about without it" 0 "$(grep -c '^attestation ' "$FAKE_GH_LOG")"
+# a tag that does not exist: the generic commit lookup would still answer with a valid SHA, so only the tag ref decides
+out="$(FAKE_GH_MISSING_TAG=1 fetch podman v6.2.0+r12)"; check "a podman tag that does not exist is refused, though a commit answers the generic lookup" 1 "$?"
+check "and no attestation is asked about for it" 0 "$(grep -c '^attestation ' "$FAKE_GH_LOG")"
 
 echo "passed $pass, failed $fail"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"

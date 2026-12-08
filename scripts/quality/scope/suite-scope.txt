@@ -127,6 +127,10 @@ tests/ci/policy/workflows/persist-credentials.test.sh
 	.github/workflows/**
 	tests/ci/policy/workflows/**
 
+tests/ci/policy/workflows/scheduled-workflows-are-watched.test.sh
+	.github/workflows/**
+	tests/ci/policy/workflows/**
+
 tests/ci/policy/workflows/pull-request-runs-are-superseded.test.sh
 	.github/workflows/**
 	tests/ci/policy/workflows/**
@@ -359,6 +363,7 @@ tests/config/channel-config.test.sh
 tests/verify/admit-release.test.sh
 	config/**
 	keyring/**
+	scripts/verify/admit-lib.sh
 	scripts/verify/admit-release.sh
 	scripts/verify/verify-release-sig.py
 	tests/fixtures/rpm/**
@@ -367,6 +372,7 @@ tests/verify/admit-release.test.sh
 tests/verify/admit-release-fields.test.sh
 	config/**
 	keyring/**
+	scripts/verify/admit-lib.sh
 	scripts/verify/admit-release.sh
 	scripts/verify/verify-release-sig.py
 	tests/fixtures/rpm/**
@@ -485,3 +491,140 @@ tests/ci/suites/heavy-job-budget.test.sh
 	tests/ci/suites/**
 	tests/verify/**
 	tests/build/**
+
+tests/build/assemble-tree.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/build/**
+
+tests/build/build-installers.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/build/**
+
+tests/ci/policy/workflows/publish-workflow.test.sh
+	.github/workflows/publish.yml
+	scripts/publish/**
+	tests/ci/policy/workflows/**
+
+tests/installer/install-template.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/installer/**
+
+tests/publish/admit-products.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/publish/**
+
+tests/publish/parse-plan.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/publish/**
+
+tests/publish/plan-products-releases.test.sh
+	config/**
+	keyring/**
+	scripts/publish/**
+	scripts/verify/**
+	tests/publish/**
+
+tests/publish/plan-products.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/publish/**
+
+tests/publish/purge-cache.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/publish/**
+
+tests/publish/readmit-products.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/publish/**
+
+tests/publish/rehearse-tree.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/publish/**
+
+tests/publish/sign-tree.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/publish/**
+
+tests/publish/sync-tree-keeps.test.sh
+	scripts/**
+	.github/workflows/**
+	tests/fixtures/rpm/**
+	tests/publish/**
+
+tests/publish/sync-tree.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/publish/**
+
+tests/publish/check-plan-age.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/publish/**
+
+tests/publish/check-static-files.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/publish/**
+
+tests/publish/tree-digest.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
+	tests/publish/**
+
+tests/publish/readback-public.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	tests/publish/**
