@@ -36,7 +36,7 @@ companion	recommends	.*	LOWERBOUND
 companion	suggests	.*	LOWERBOUND
 companion	supplements	NONE	NONE
 companion	enhances	NONE	NONE
-extra	provides	(crun|conmon|catatonit|passt|pasta)(\(.*\))?	PROVIDED
+extra	provides	(crun|conmon|catatonit|passt|pasta|oci-runtime)(\(.*\))?	PROVIDED
 extra	obsoletes	NONE	NONE
 extra	conflicts	NONE	NONE
 extra	requires	.*	LOWERBOUND
