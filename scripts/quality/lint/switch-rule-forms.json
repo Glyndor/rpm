@@ -18,6 +18,7 @@
  ],
  "allowed_inputs": {
   "reusable-dco.yml": [],
+  "reusable-dependabot-freshness.yml": ["max-age-days"],
   "reusable-empty-diff.yml": [],
   "reusable-line-limit.yml": ["extensions"],
   "reusable-schedule-freshness.yml": ["count-any-conclusion", "max-age-days", "max-age-hours", "workflow"],
