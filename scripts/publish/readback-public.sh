@@ -23,7 +23,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 gpg --batch --no-default-keyring --keyring "$WORK/ring.kbx" --import "$PUB" > /dev/null 2>&1 || die "cannot read $PUB"
 fetch() { # <url> <file>
-	curl --max-time 60 --connect-timeout 15 --silent --fail -H 'Cache-Control: no-cache' --output "$2" "$1" 2> /dev/null
+	curl --max-time 60 --connect-timeout 15 --silent --fail --user-agent glyndor-rpm -H 'Cache-Control: no-cache' --output "$2" "$1" 2> /dev/null
 }
 pairs=0
 while IFS= read -r dir; do
