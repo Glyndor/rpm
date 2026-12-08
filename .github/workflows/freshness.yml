@@ -1,0 +1,28 @@
+name: Freshness
+
+# Watchers for things whose failure mode is silence. A dependabot.yml in the repository is not proof that Dependabot is
+# running. No job here may become a required check: a red one says nothing about the change under review.
+
+on:
+  # Twice a day, and not on the hour, which GitHub queues for everybody at once.
+  schedule:
+    - cron: "13 8,20 * * *"
+  pull_request:
+    paths:
+      - .github/workflows/freshness.yml
+      - .github/workflows/reusable-dependabot-freshness.yml
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: freshness-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dependabot-freshness:
+    uses: ./.github/workflows/reusable-dependabot-freshness.yml
+    with:
+      max-age-days: 15

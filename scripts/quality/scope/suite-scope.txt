@@ -136,6 +136,9 @@ tests/ci/reusable/reusable-dco.test.sh
 	tests/fixtures/ci/**
 	tests/ci/reusable/**
 
+tests/ci/reusable/reusable-dependabot-freshness.test.sh
+	.github/workflows/reusable-dependabot-freshness.yml
+
 tests/ci/reusable/reusable-empty-diff.test.sh
 	.github/workflows/reusable-empty-diff.yml
 	tests/fixtures/ci/**
@@ -146,6 +149,12 @@ tests/ci/reusable/reusable-line-limit.test.sh
 	.github/workflows/tests.yml
 	tests/fixtures/ci/**
 	tests/ci/reusable/**
+
+tests/ci/reusable/reusable-schedule-freshness.test.sh
+	.github/workflows/reusable-schedule-freshness.yml
+
+tests/ci/reusable/reusable-schedule-freshness/reusable-schedule-freshness-grace.test.sh
+	.github/workflows/reusable-schedule-freshness.yml
 
 tests/ci/reusable/reusable-shell-ci.test.sh
 	.github/workflows/reusable-shell-ci.yml
