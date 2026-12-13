@@ -15,8 +15,9 @@ architecture dependent, such as a Node application, ships one `noarch` file inst
 | `<name>-X.Y.Z-1.glyndor.any.<A>.rpm.sig` | raw 64-byte Ed25519 signature of the exact bytes of the `.rpm`, made with the unified release key (`keyring/glyndor-release-ed25519.b64`), the same shape as `<deb>.sig` |
 | `<name>-X.Y.Z-1.glyndor.any.<A>.rpm.mldsa65.sig` | when the second release key exists: raw 3309-byte ML-DSA-65 signature of the same bytes |
 
-Provenance attestation covers each `.rpm` (and `.sig`), made by the release workflow of the product
-(`release.yml`; `release-dashboard.yml` for helmly), checked with `gh attestation verify`.
+Provenance attestation covers each `.rpm`, made by the release workflow of the product
+(`release.yml`; `release-dashboard.yml` for helmly), checked with `gh attestation verify`. A `.sig`
+needs no attestation of its own: the release key proves it over the bytes the attestation covers.
 
 No other asset may end in `.rpm`, `.rpm.sig` or `.rpm.mldsa65.sig`. Every signature is at most 4096 bytes and
 every `.rpm` at most 300 MiB.

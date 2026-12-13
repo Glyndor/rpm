@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # scripts/verify/fetch-release.sh with a stand-in for `gh`: what it downloads, what it refuses to
-# ask for, and that every downloaded file is attested against the product's release workflow.
+# ask for, and that every downloaded package is attested against the product's release workflow,
+# and a signature is not.
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -40,7 +41,7 @@ check "each file is downloaded by its exact name" 2 "$(grep -c -- '--pattern pod
 check "the attestation of the rpm is checked against the product's workflow, the tag, its commit, and no self hosted runner" 1 \
 	"$(grep -c "attestation verify $WORK/out/$R --repo Glyndor/podup --signer-workflow Glyndor/podup/.github/workflows/release.yml --deny-self-hosted-runners --source-ref refs/tags/v1.2.3 --source-digest $SHA\$" "$FAKE_GH_LOG")"
 check "the commit of the tag is asked for by the tag ref" 1 "$(grep -c '^api repos/Glyndor/podup/commits/refs/tags/v1.2.3 --jq .sha$' "$FAKE_GH_LOG")"
-check "the attestation of the signature is checked too" 1 "$(grep -c "attestation verify $WORK/out/$R.sig " "$FAKE_GH_LOG")"
+check "no attestation is asked of the signature" 0 "$(grep -c "attestation verify $WORK/out/$R.sig " "$FAKE_GH_LOG")"
 check "the other workflow file name of helmly is read from the config" 1 \
 	"$(view v1.2.3 helmly-1.2.3-1.glyndor.any.x86_64.rpm:4; : > "$FAKE_GH_LOG"; mkdir -p "$WORK/o2"; rm -f "$WORK/o2"/*
 	cp "$WORK/src/$R" "$WORK/src/helmly-1.2.3-1.glyndor.any.x86_64.rpm"; "$FETCH" helmly v1.2.3 "$WORK/o2" >/dev/null 2>&1
@@ -75,7 +76,11 @@ out="$(FAKE_GH_FAIL="$R.sig" fetch podup v1.2.3)"; check "a failed download is r
 out="$(FAKE_GH_BAD_ATTEST="$R" fetch podup v1.2.3)"; rc=$?
 check "an attestation that does not verify is refused" 1 "$rc"
 check "and names the file" 1 "$(printf '%s' "$out" | grep -c "attestation of $R does not verify")"
-out="$(FAKE_GH_BAD_ATTEST="$R.sig" fetch podup v1.2.3)"; check "so is one for the signature" 1 "$?"
+out="$(FAKE_GH_BAD_ATTEST="$R.sig" fetch podup v1.2.3)"; check "a signature with no attestation of its own does not stop the fetch" 0 "$?"
+printf 'data' > "$WORK/src/$R.mldsa65.sig"
+view v1.2.3 "$R:4" "$R.sig:4" "$R.mldsa65.sig:4"
+out="$(fetch podup v1.2.3)"; check "a release that carries a second signature is fetched" 0 "$?"
+check "no attestation is asked of the second signature" 0 "$(grep -c "attestation verify .*\.mldsa65\.sig " "$FAKE_GH_LOG")"
 out="$(FAKE_GH_ATTEST_REF=refs/tags/v1.2.2 fetch podup v1.2.3)"; check "a valid attestation of another release of the same product is refused" 1 "$?"
 check "and says which" 1 "$(printf '%s' "$out" | grep -c 'does not verify against Glyndor/podup.s release.yml for v1.2.3')"
 out="$(FAKE_GH_ATTEST_SHA=ffffffffffffffffffffffffffffffffffffffff fetch podup v1.2.3)"; check "an attestation of another commit is refused" 1 "$?"
@@ -131,10 +136,9 @@ view v6.2.0+r12 "$M:4" "$M.sig:4"
 podman_fetch() { FAKE_GH_ATTEST_REF=refs/heads/main FAKE_GH_ATTEST_SHA="$SHA" fetch podman v6.2.0+r12; }
 out="$(podman_fetch)"; check "a podman release attested on main at the commit of its tag is fetched" 0 "$?"
 check "the commit of its tag is asked for by the tag ref" 1 "$(grep -c '^api repos/Glyndor/podman/commits/refs/tags/v6.2.0+r12 --jq .sha$' "$FAKE_GH_LOG")"
-for f in "$M" "$M.sig"; do
-	check "the exact verification of $f" 1 \
-		"$(grep -cxF -- "attestation verify $WORK/out/$f --repo Glyndor/podman --signer-workflow Glyndor/podman/.github/workflows/release.yml --deny-self-hosted-runners --source-ref refs/heads/main --source-digest $SHA" "$FAKE_GH_LOG")"
-done
+check "the exact verification of $M" 1 \
+	"$(grep -cxF -- "attestation verify $WORK/out/$M --repo Glyndor/podman --signer-workflow Glyndor/podman/.github/workflows/release.yml --deny-self-hosted-runners --source-ref refs/heads/main --source-digest $SHA" "$FAKE_GH_LOG")"
+check "no attestation is asked of the signature of $M" 0 "$(grep -c "attestation verify $WORK/out/$M.sig " "$FAKE_GH_LOG")"
 for ref in refs/tags/v6.2.0+r12 refs/heads/other; do
 	out="$(FAKE_GH_ATTEST_REF="$ref" fetch podman v6.2.0+r12)"; check "a podman attestation made on $ref is refused" 1 "$?"
 done
