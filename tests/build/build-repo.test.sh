@@ -116,7 +116,7 @@ o="$(GNUPGHOME="$exp" "$HERE/scripts/build/build-repo.sh" "$WORK/expiring.asc" "
 	"$WORK/in" "$WORK/t5" 2>&1)"; rc=$?
 GNUPGHOME="$exp" fx_stop_agent
 check "a refusal of gpg is shown, not thrown away" 1 \
-	"$([ "$(printf '%s' "$o" | grep -cF -- 'could not sign')" -ge 1 ] && [ "$(printf '%s' "$o" | grep -c '^gpg:')" -ge 1 ] && echo 1 || echo 0)"
+	"$([ "$(printf '%s' "$o" | grep -cF -- 'could not sign')" -ge 1 ] && [ "$(printf '%s' "$o" | grep -cF 'gpg: signing failed:')" -ge 1 ] && echo 1 || echo 0)"
 check "and the run ends red" 1 "$rc"
 
 echo "passed $pass, failed $fail"
