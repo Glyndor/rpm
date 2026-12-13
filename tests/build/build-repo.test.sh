@@ -43,6 +43,8 @@ check "the signatures of the release are not published" 0 "$(find "$T" -name '*.
 check "the public key is at the root, the same bytes" 0 "$(cmp "$WORK/archive.asc" "$T/glyndor-rpm-key.asc"; echo $?)"
 check "repomd.xml has the build time as its revision" "$FX_T1" "$(python3 -I "$HERE/scripts/verify/repo-state.py" revision "$T/fc45/x86_64/repodata/repomd.xml")"
 check "and a signature beside it" 1 "$([ -s "$T/fc45/x86_64/repodata/repomd.xml.asc" ] && echo 1 || echo 0)"
+check "the metadata is signed at the epoch of the run when the key is older" "$FX_T1" \
+	"$(gpg --batch --list-packets "$T/fc45/x86_64/repodata/repomd.xml.asc" | sed -n 's/.*created \([0-9]*\).*/\1/p' | head -1)"
 check "the metadata is named by its checksum" 1 "$(fx_names "$T/fc45/x86_64/repodata" | tr ' ' '\n' | grep -cE '^[0-9a-f]{64}-primary\.xml\.gz$')"
 check "the repository file of fc45 is exactly the one given out" "[glyndor]
 name=Glyndor
@@ -102,6 +104,20 @@ refuse "a link in place of a package" "not a regular file" "$WORK/archive.asc" "
 refuse "a missing argument" "usage" "$WORK/archive.asc" "$FX_T1" "$WORK/in"
 refuse "an unknown option" "unknown option" --bogus "$WORK/archive.asc" "$FX_T1" "$WORK/in" "$WORK/x8"
 refuse "a root that is not a directory" "is not a directory" "$WORK/archive.asc" "$FX_T1" "$WORK/none" "$WORK/x9"
+
+# A key that is no longer usable at the epoch of the run: the packages are signed at their own
+# build time, and the metadata at the epoch, where gpg refuses the key. The message of gpg is
+# shown, not thrown away.
+exp="$WORK/exp"; mkdir -p "$exp"; chmod 700 "$exp"
+GNUPGHOME="$exp" gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key \
+	'Expiring <expiring@example.invalid>' ed25519 sign 1d > /dev/null 2>&1
+GNUPGHOME="$exp" gpg --batch --armor --export > "$WORK/expiring.asc"
+o="$(GNUPGHOME="$exp" "$HERE/scripts/build/build-repo.sh" "$WORK/expiring.asc" "$(( $(date +%s) + 172800 ))" \
+	"$WORK/in" "$WORK/t5" 2>&1)"; rc=$?
+GNUPGHOME="$exp" fx_stop_agent
+check "a refusal of gpg is shown, not thrown away" 1 \
+	"$([ "$(printf '%s' "$o" | grep -cF -- 'could not sign')" -ge 1 ] && [ "$(printf '%s' "$o" | grep -c '^gpg:')" -ge 1 ] && echo 1 || echo 0)"
+check "and the run ends red" 1 "$rc"
 
 echo "passed $pass, failed $fail"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"

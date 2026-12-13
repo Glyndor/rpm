@@ -6,10 +6,11 @@
 #
 # <admitted-root>/<product>/ holds the .rpm files admit-release.sh admitted; <out-dir> must not
 # exist. GNUPGHOME names a home with the archive key alone (sign-packages.sh checks it). <epoch> is
-# the one time of the run: the signature time of every repomd.xml and the `revision` of the
-# metadata, so building again at the same time gives the same files, and the revision grows from one
-# run to the next. A package's signature time is its own (sign-packages.sh): the same package is
-# the same bytes in every run.
+# the one time of the run: the signature time of every repomd.xml is the epoch, or the time the key
+# was made when the key is younger than the epoch (a rehearsal's throwaway key), and the `revision`
+# of the metadata is always the epoch, so building again at the same time gives the same files, and
+# the revision grows from one run to the next. A package's signature time is its own
+# (sign-packages.sh): the same package is the same bytes in every run.
 #
 # The release says which distribution a package is for in its Release field (`<R>.glyndor.<id>`),
 # and `any` means all of them. An architecture-independent package goes into both architectures.
@@ -93,12 +94,20 @@ for id in "${IDS[@]}"; do
 done
 
 real_gpg="$(command -v gpg)"
+fpr="$(gpg --batch --show-keys --with-colons "$PUB" | awk -F: '$1 == "fpr" { print $10; exit }')"
+# The metadata is signed at the epoch of the run, unless the key is younger than that. A rehearsal
+# makes its key after the plan fixed the epoch, and gpg refuses to sign with a key that does not
+# exist yet at the time it is told. The time the key was made is the floor then, as it is for a
+# package (sign-packages.sh). The archive key is older than any run, so a publication signs at the
+# epoch, as before.
+created="$(gpg --batch --show-keys --with-colons "$PUB" | awk -F: '$1 == "pub" { print $6; exit }')"
+[[ "$created" =~ ^[0-9]+$ ]] || die "cannot read when the key in $PUB was made"
+at="$EPOCH"; [ "$at" -ge "$created" ] || at="$created"
 cat > "$WORK/gpg" <<WRAP
 #!/bin/sh
-exec "$real_gpg" --faked-system-time "$EPOCH!" "\$@"
+exec "$real_gpg" --faked-system-time "$at!" "\$@"
 WRAP
 chmod +x "$WORK/gpg"
-fpr="$(gpg --batch --show-keys --with-colons "$PUB" | awk -F: '$1 == "fpr" { print $10; exit }')"
 for dir in "$OUT"/*/*/Packages; do
 	"$HERE/scripts/build/sign-packages.sh" "$PUB" "$dir" > /dev/null
 	repo="${dir%/Packages}"
@@ -110,7 +119,7 @@ for dir in "$OUT"/*/*/Packages; do
 	createrepo_c --quiet --revision "$EPOCH" --set-timestamp-to-revision --compress-type gz --general-compress-type gz \
 		--workers 1 "$repo" || die "createrepo_c failed for $repo"
 	"$WORK/gpg" --batch --armor --detach-sign -u "$fpr" -o "$repo/repodata/repomd.xml.asc" "$repo/repodata/repomd.xml" \
-		2> /dev/null || die "could not sign $repo/repodata/repomd.xml"
+		2> "$WORK/gpg.log" || { cat "$WORK/gpg.log" >&2; die "could not sign $repo/repodata/repomd.xml"; }
 done
 for id in "${IDS[@]}"; do
 	[ -d "$OUT/$id" ] || continue
