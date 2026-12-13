@@ -31,6 +31,20 @@ reh() { rm -rf "$WORK/rtree"; env "$@" bash "$WORK/repo/scripts/publish/rehearse
 admitted
 EPOCH="$(date +%s)"; ORDER_NOW="$((EPOCH + 30))"; export EPOCH ORDER_NOW
 check "the rehearsal builds a tree" 0 "$(reh PRODUCTS="$PLAN")"
+# The plan fixes the epoch minutes before the rehearsal makes its key.
+EPOCH="$(( $(date +%s) - 600 ))"; ORDER_NOW="$((EPOCH + 630))"; export EPOCH ORDER_NOW
+check "the rehearsal builds a tree when its key is younger than the epoch of the plan" 0 "$(reh PRODUCTS="$PLAN")"
+# The metadata of that tree carries a signature of the throwaway key, and every one of them verifies.
+vhome="$(mktemp -d "$WORK/vhome.XXXXXX")"; chmod 700 "$vhome"
+env GNUPGHOME="$vhome" gpg --batch --import "$WORK/rtree/glyndor-rpm-key.asc" > /dev/null 2>&1
+metadata=0; unsigned=0
+while IFS= read -r f; do
+	metadata=$((metadata + 1))
+	env GNUPGHOME="$vhome" gpg --batch --verify "$f.asc" "$f" > /dev/null 2>&1 || unsigned=$((unsigned + 1))
+done < <(find "$WORK/rtree" -name repomd.xml)
+check "the tree has metadata to check" 1 "$([ "$metadata" -ge 1 ] && echo 1 || echo 0)"
+check "and every repomd.xml of that tree has a signature that verifies" 0 "$unsigned"
+EPOCH="$(date +%s)"; ORDER_NOW="$((EPOCH + 30))"; export EPOCH ORDER_NOW
 check "the throwaway key signed it, not the committed one" 1 "$(gpg --batch --show-keys --with-colons "$WORK/rtree/glyndor-rpm-key.asc" | awk -F: '$1 == "fpr" { print $10; exit }' | grep -vc "$(gpg --batch --show-keys --with-colons "$WORK/archive.asc" | awk -F: '$1 == "fpr" { print $10; exit }')")"
 check "the rehearsal refuses an environment that holds the archive key" 1 "$(reh PRODUCTS="$PLAN" GLYNDOR_RPM_GPG_PRIVATE_KEY=x)"
 check "and says it reads no secret" 1 "$(grep -c 'reads no secret' "$WORK/o")"
