@@ -9,8 +9,9 @@
 # alphabet (a path separator or a glob character would turn `--pattern` into a wildcard) stops
 # the run, and a size over the cap stops it before the download, with the same caps
 # admit-release.sh applies to the bytes it receives. Each file is then downloaded by its exact
-# name, and the provenance attestation of every downloaded file is checked against the release
-# workflow of the product. The signature of the release key is admit-release.sh's job.
+# name, and the provenance attestation of every downloaded package is checked against the release
+# workflow of the product. A signature needs no attestation of its own: the release key proves it
+# over the bytes the attestation covers, and that check is admit-release.sh's job.
 #
 # Exit status: 0 downloaded, 3 the release carries no .rpm asset (the caller decides whether
 # that is a product that does not publish rpm yet or one that stopped), anything else a refusal.
@@ -124,7 +125,14 @@ if [ "$source_ref" = tag ]; then
 else
 	attest+=(--source-ref "$source_ref" --source-digest "$commit")
 fi
+# The attestation is asked of the package, not of its signature. The signature is born after the
+# attestation in a release that signs only attested bytes, so it cannot always carry one, and it
+# does not need it: admit-release.sh verifies it with the release key before it opens the package.
 for name in "${names[@]}"; do
+	case "$name" in
+		*.rpm) ;;
+		*) continue ;;
+	esac
 	gh attestation verify "$DIR/$name" "${attest[@]}" \
 		> /dev/null 2>&1 || die "the provenance attestation of $name does not verify against $REPO's $workflow for $TAG"
 done
