@@ -20,7 +20,7 @@ that belongs to this channel alone. Its public half is `keyring/glyndor-rpm-key.
 fingerprint is:
 
 ```text
-FA78 C216 E917 65E1 950A 2927 8903 DA0D 602C 7E28
+EFB7 86FD 546F 1A15 0BC0 DB86 8449 E54C 746C 11D5
 ```
 
 Check a key you are handed against this fingerprint before you trust it. The

@@ -21,7 +21,7 @@ export LC_ALL=C
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 KEY="$HERE/keyring/glyndor-rpm-key.asc"
-EXPECTED="FA78C216E91765E1950A29278903DA0D602C7E28"
+EXPECTED="EFB786FD546F1A150BC0DB868449E54C746C11D5"
 LABEL="Glyndor rpm repository signing key <rpm@glyndor.net>"
 WORK="$(mktemp -d)"
 # Every agent this test starts lives in a scratch home under $WORK and is stopped by
