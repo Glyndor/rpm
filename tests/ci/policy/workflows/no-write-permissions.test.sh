@@ -14,8 +14,8 @@
 #
 # So every workflow declares its permissions at the top, each job that declares its
 # own does so with read scopes only, and anything else is a failure. There is no list
-# of exceptions: a job that needs a write scope is a decision for a pull request that
-# changes this test and says why.
+# of exceptions: the exceptions are listed by workflow and scope, and only for workflows
+# that run on main and never on a pull request.
 #
 # For the same reason nothing here cancels another run. A job that cancels the other
 # runs of a commit needs `actions: write`, and a list of the workflows it may cancel
@@ -69,6 +69,8 @@ def scopes(value):
     return {f"unreadable: {value!r}"}
 
 
+ALLOWED = {("scheduled-retry.yml", "actions: write"), ("scheduled-retry.yml", "issues: write")}
+
 files = sorted(glob.glob(os.path.join(sys.argv[1], "*.y*ml")))
 if not files:
     print("no workflow was read, so nothing was judged")
@@ -85,7 +87,8 @@ for path in files:
     for job_id, job in (spec.get("jobs") or {}).items():
         own = scopes(job.get("permissions")) if isinstance(job, dict) else None
         for scope in sorted(own or ()):
-            print(f"{name}: job {job_id} grants {scope}")
+            if (name, scope) not in ALLOWED:
+                print(f"{name}: job {job_id} grants {scope}")
 PY
 }
 
@@ -116,6 +119,12 @@ jobs:
     permissions:
       contents: read
       actions: write
+    runs-on: x')")"
+check "the listed scope in another workflow is still reported" "w.yml: job j grants issues: write" "$(audit "$(plant other 'permissions: {}
+jobs:
+  j:
+    permissions:
+      issues: write
     runs-on: x')")"
 check "write-all on a job is reported" "w.yml: job j grants write-all" "$(audit "$(plant jwa 'permissions:
   contents: read
@@ -153,6 +162,61 @@ check "nothing in this repository cancels a run" "" "$(cancels "$HERE/.github"; 
 
 real="$(audit "$HERE/.github/workflows")"
 check "no workflow of this repository holds a write scope" "" "$real"
+
+# The retry job holds a write token, and it is woken by runs it does not own. Its guard is its first
+# step, reads the event only through env, and every later step reads the guard's output first.
+guard() { # $1=workflow file
+	python3 -I - "$1" <<'PY'
+import sys
+
+import yaml
+
+spec = yaml.safe_load(open(sys.argv[1])) or {}
+job = (spec.get("jobs") or {}).get("retry") or {}
+steps = job.get("steps") or []
+problems = []
+if "if" in job:
+    problems.append("the job carries a job-level if")
+if not steps or steps[0].get("id") != "guard" or "uses" in steps[0]:
+    problems.append("the first step is not the guard")
+for number, step in enumerate(steps, 1):
+    if "${{" in str(step.get("run", "")):
+        problems.append(f"step {number} interpolates an expression into run")
+    if "if" in step:
+        problems.append(f"step {number} carries an if")
+if not [s for s in steps[1:] if (s.get("env") or {}).get("GO") == "${{ steps.guard.outputs.go }}"
+        and "$GO" in str(s.get("run", ""))]:
+    problems.append("no step after the guard reads its output")
+print("; ".join(problems))
+PY
+}
+check "the retry job is guarded by its first step, and every later step reads the guard" "" \
+	"$(guard "$HERE/.github/workflows/scheduled-retry.yml")"
+retry_job() { # <step lines>
+	printf 'jobs:\n  retry:\n    runs-on: x\n    steps:\n%s\n' "$1"
+}
+# shellcheck disable=SC2016 # the text of a workflow, with the expressions meant literally
+guard_step='      - id: guard
+        env: {EVENT_NAME: "${{ github.event_name }}"}
+        run: echo "$EVENT_NAME"'
+# shellcheck disable=SC2016 # the text of a workflow, with the expression meant literally
+script_step='      - env: {GO: "${{ steps.guard.outputs.go }}"}
+        run: |
+          [ "$GO" = true ] || exit 0'
+check "a guard that reads an event in run is reported" "step 1 interpolates an expression into run" \
+	"$(guard "$(plant guard-run "$(retry_job "      - id: guard
+        run: echo \"\${{ github.event.workflow_run.head_branch }}\"
+$script_step")")/w.yml")"
+check "a checkout before the guard is reported" "the first step is not the guard" \
+	"$(guard "$(plant checkout-first "$(retry_job "      - uses: actions/checkout@x
+$guard_step
+$script_step")")/w.yml")"
+check "a script step that does not read the guard is reported" "no step after the guard reads its output" \
+	"$(guard "$(plant no-read "$(retry_job "$guard_step
+      - run: bash ./s.sh")")/w.yml")"
+check "a planted guard that passes its checks is not reported" "" \
+	"$(guard "$(plant good "$(retry_job "$guard_step
+$script_step")")/w.yml")"
 
 echo "$pass passed, $fail failed"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"

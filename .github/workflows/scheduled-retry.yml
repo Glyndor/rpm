@@ -1,0 +1,86 @@
+name: Retry scheduled runs
+
+# A scheduled run that fails is started again once, as a second attempt of the same run; when that
+# fails too, an issue says so. A workflow that publishes is never started again: its first failure
+# is written down and its next scheduled run is the retry. A finished run wakes this at once, and
+# the sweep on the clock catches what that misses.
+# Nothing of the run that woke it is read, checked out or run: the script asks the run history.
+on:
+  workflow_run:
+    workflows:
+      - "Freshness"
+      - "Publish rpm repository"
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "53 */4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One pass at a time, so two passes cannot write the same issue twice.
+  group: scheduled-retry
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: retry
+    # No job-level `if:`: a check job may not be switched off by a condition. The guard is its first
+    # step and decides for the steps after it, which read its output and end the job when it said no:
+    # a run woken by someone else's run never reaches the step that holds the write token.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write # start the failed run again
+      issues: write # say what failed
+    steps:
+      - name: Guard the event
+        id: guard
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          WR_EVENT: ${{ github.event.workflow_run.event }}
+          WR_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WR_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          go=false
+          case "$EVENT_NAME" in
+          schedule | workflow_dispatch) go=true ;;
+          workflow_run)
+            if [ "$WR_EVENT" = schedule ] && [ "$WR_BRANCH" = "$DEFAULT_BRANCH" ] && [ "$WR_REPO" = "$REPO" ]; then
+              go=true
+            fi
+            ;;
+          esac
+          if [ "$go" = true ]; then
+            echo "retry-scheduled: continues on $EVENT_NAME"
+          elif [ "$EVENT_NAME" = workflow_run ]; then
+            echo "retry-scheduled: nothing to do: the run that woke it is a $WR_EVENT run of $WR_BRANCH from $WR_REPO, not a scheduled run of $REPO on $DEFAULT_BRANCH"
+          else
+            echo "retry-scheduled: nothing to do: $EVENT_NAME is not a case this pass handles"
+          fi
+          echo "go=$go" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start failed scheduled runs again, once
+        env:
+          GO: ${{ steps.guard.outputs.go }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          LABELS: "type:bug,prio:P1"
+          WATCHED: >-
+            freshness.yml:rerun
+            publish.yml:report
+        run: |
+          if [ "$GO" != true ]; then
+            echo "retry-scheduled: the guard refused this run; nothing is started and nothing is written"
+            exit 0
+          fi
+          bash ./scripts/monitoring/retry-scheduled.sh

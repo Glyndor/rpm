@@ -218,6 +218,10 @@ tests/keyring/archive-key.test.sh
 	keyring/**
 	tests/keyring/**
 
+tests/monitoring/retry-scheduled.test.sh
+	scripts/monitoring/retry-scheduled.sh
+	tests/monitoring/**
+
 tests/quality/coverage/check-suites-wired.test.sh
 	.github/**
 	scripts/**
