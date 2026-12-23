@@ -78,9 +78,31 @@ check "the product is in the script" 1 "$(grep -c 'GLYNDOR_PRODUCT="podup"' "$IN
 
 # --- the whole run, with stand-ins ----------------------------------------------------------------------
 mkdir -p "$WORK/bin"
-for tool in dnf zypper rpm; do
-	# shellcheck disable=SC2016 # the stand-in expands its own variables when it runs
-	printf '#!/bin/sh\nprintf "%s %%s\\n" "$*" >> "$FAKE_LOG"\n' "$tool" > "$WORK/bin/$tool"
+REAL_GPG="$(command -v gpg)"
+export FAKE_BIN="$WORK/bin" REAL_GPG
+# shellcheck disable=SC2016 # the stand-ins expand their own variables when they run
+printf '#!/bin/sh\nprintf "%%s %%s\\n" "$(basename "$0")" "$*" >> "$FAKE_LOG"\n' > "$WORK/bin/rpm"
+# dnf and zypper also stand in for the install of gpg: with FAKE_NO_GPG set, the package does not put gpg on the system
+# shellcheck disable=SC2016 # the stand-ins expand their own variables when they run
+cat > "$WORK/bin/dnf" <<'SH'
+#!/bin/sh
+printf 'dnf %s\n' "$*" >> "$FAKE_LOG"
+case "$*" in *gnupg2*) [ -n "${FAKE_NO_GPG:-}" ] || ln -sf "$REAL_GPG" "$FAKE_BIN/gpg" ;; esac
+SH
+# shellcheck disable=SC2016 # the stand-ins expand their own variables when they run
+cat > "$WORK/bin/zypper" <<'SH'
+#!/bin/sh
+printf 'zypper %s\n' "$*" >> "$FAKE_LOG"
+case "$*" in *gpg2*) [ -n "${FAKE_NO_GPG:-}" ] || ln -sf "$REAL_GPG" "$FAKE_BIN/gpg" ;; esac
+SH
+chmod +x "$WORK/bin/rpm" "$WORK/bin/dnf" "$WORK/bin/zypper"
+# Two copies of the PATH with the system's tools but no gpg, and with no awk: a system that lacks them
+mkdir -p "$WORK/sys-nogpg" "$WORK/sys-noawk"
+for f in /usr/bin/* /bin/*; do
+	n="${f##*/}"
+	[ -d "$f" ] && continue
+	case "$n" in gpg | gpg2) ;; *) ln -sf "$f" "$WORK/sys-nogpg/$n" ;; esac
+	case "$n" in awk | gawk | mawk | original-awk) ;; *) ln -sf "$f" "$WORK/sys-noawk/$n" ;; esac
 done
 # shellcheck disable=SC2016 # the stand-in expands its own variables when it runs
 printf '#!/bin/sh\nif [ "$1" = -u ]; then echo "${FAKE_UID:-0}"; else /usr/bin/id "$@"; fi\n' > "$WORK/bin/id"
@@ -103,10 +125,11 @@ run() { # <os id> <version> [key file] [repository file]: runs the installer in 
 		case "$1-$2" in fedora-4*) repo="$REPOS/fc${2}.repo" ;; rocky-*|almalinux-*|rhel-*) repo="$REPOS/el${2%%.*}.repo" ;; amzn-*) repo="$REPOS/amzn2023.repo" ;; opensuse-leap-*) repo="$REPOS/leap16.1.repo" ;; *) repo="$REPOS/tumbleweed.repo" ;; esac
 	fi
 	rm -rf "$root"; mkdir -p "$root"
+	rm -f "$WORK/bin/gpg"
 	printf 'ID=%s\nVERSION_ID="%s"\nPRETTY_NAME="Test"\n' "$1" "$2" > "$root/os-release"
 	: > "$WORK/log"
 	GLYNDOR_ROOT="$root" GLYNDOR_OS_RELEASE="$root/os-release" FAKE_LOG="$WORK/log" FAKE_KEY="${3:-$WORK/archive.asc}" FAKE_REPO="$repo" \
-		PATH="$WORK/bin:$PATH" sh "$INST" > "$WORK/out" 2>&1
+		PATH="$WORK/bin:${RUN_PATH:-$PATH}" sh "$INST" > "$WORK/out" 2>&1
 	echo $?
 }
 check "Fedora 45 installs" 0 "$(run fedora 45)"
@@ -133,6 +156,27 @@ vendors = suse,opensuse,glyndor" "$(cat "$L/etc/zypp/vendors.d/glyndor")"
 # shellcheck disable=SC2016 # the pattern is literal text of the repository file
 check "the repository file is in the zypper folder" 1 "$(grep -c '/leap$releasever/' "$L/etc/zypp/repos.d/glyndor.repo")"
 check "Tumbleweed installs" 0 "$(run opensuse-tumbleweed 20261120)"
+
+# --- a system without gpg, and without awk -----------------------------------------------------------
+check "the key check of the installer ends with awk missing from PATH" 0 "$(PATH="$WORK/sys-noawk" sh -c 'command -v awk' | wc -l | tr -d ' ')"
+noawk_gk() { PATH="$WORK/sys-noawk" glyndor_check_key "$1" && echo yes || echo no; }
+check "without awk, the committed key passes" yes "$(noawk_gk "$WORK/archive.asc")"
+check "without awk, another key is refused" no "$(noawk_gk "$WORK/other.asc")"
+check "without awk, two keys are refused" no "$(noawk_gk "$WORK/two.asc")"
+check "without awk, the other order is refused" no "$(noawk_gk "$WORK/two2.asc")"
+check "without awk, the whole install of Fedora 45 goes on" 0 "$(RUN_PATH="$WORK/sys-noawk" run fedora 45)"
+check "without awk, another key at the same URL still stops it" 1 "$(RUN_PATH="$WORK/sys-noawk" run fedora 45 "$WORK/other.asc")"
+check "a system without gpg, Fedora: gnupg2 is installed with dnf before the tool check" 0 "$(RUN_PATH="$WORK/sys-nogpg" run fedora 45)"
+check "and the installer says it is installing gnupg2" 1 "$(grep -c '^install-podup: installing gnupg2, needed to check the repository key$' "$WORK/out")"
+check "with dnf -y install gnupg2" 1 "$(grep -c '^dnf -y install gnupg2$' "$WORK/log")"
+check "and then the product is installed" 1 "$(grep -c '^dnf -y install podup$' "$WORK/log")"
+check "a system without gpg, openSUSE Leap 16.1: gpg2 is installed with zypper" 0 "$(RUN_PATH="$WORK/sys-nogpg" run opensuse-leap 16.1)"
+check "with zypper --non-interactive install gpg2, before the refresh" "zypper --non-interactive install gpg2 zypper --non-interactive refresh glyndor" \
+	"$(grep '^zypper' "$WORK/log" | head -n 2 | tr '\n' ' ' | sed 's/ $//')"
+check "gpg still missing after the install stops it" 1 "$(FAKE_NO_GPG=1 RUN_PATH="$WORK/sys-nogpg" run fedora 45)"
+check "and says so, with the message of before" 1 "$(grep -c 'gpg is needed and was not found' "$WORK/out")"
+check "and nothing was imported, installed or written" 0 "$(grep -c -E '^(rpm|dnf -y install podup|zypper)' "$WORK/log")"
+check "and no repository file was written" 0 "$(find "$WORK/root-fedora-45/etc" -type f 2> /dev/null | wc -l)"
 
 # --- what stops it before the system is touched ------------------------------------------------------------
 check "another key at the same URL stops it" 1 "$(run fedora 45 "$WORK/other.asc")"

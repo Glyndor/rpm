@@ -7,7 +7,8 @@
 # serve; downloads the repository's public key and checks that it is the one key with the fingerprint
 # written below, before anything imports it; writes the repository file with signature checks on for
 # the packages and for the metadata; imports the checked key; installs @PRODUCT@ with the system's
-# package manager, which verifies every package against that key before rpm opens it. Nothing here
+# package manager, which verifies every package against that key before rpm opens it. When gpg is not
+# installed, the distribution's own gnupg2 is installed first, the one tool the key check needs. Nothing here
 # runs a downloaded package itself. The manual way, step by step, is in the README of the repository.
 set -eu
 
@@ -37,7 +38,7 @@ glyndor_check_key() {
 	info="$(gpg --batch --show-keys --with-colons "$1" 2> /dev/null)" || return 1
 	[ "$(printf '%s\n' "$info" | grep -c '^pub:')" -eq 1 ] || return 1
 	[ "$(printf '%s\n' "$info" | grep -c '^sec:')" -eq 0 ] || return 1
-	[ "$(printf '%s\n' "$info" | awk -F: '$1 == "fpr" { print $10; exit }')" = "$GLYNDOR_FPR" ]
+	[ "$(printf '%s\n' "$info" | sed -n 's/^fpr:::::::::\([0-9A-F]*\):.*/\1/p' | head -n 1)" = "$GLYNDOR_FPR" ]
 }
 
 # glyndor_check_repo <file>: succeeds only for a repository file made of the lines the channel gives out, so that a
@@ -75,6 +76,13 @@ glyndor_main() {
 	. "${GLYNDOR_OS_RELEASE:-/etc/os-release}"
 	id="$(glyndor_id "${ID:-}" "${VERSION_ID:-}")"
 	[ -n "$id" ] || glyndor_fail "${PRETTY_NAME:-this system} is not served (Fedora 44 and 45, AlmaLinux, Rocky and RHEL 9 and 10, Amazon Linux 2023, openSUSE Leap 16.1 and Tumbleweed)"
+	if ! command -v gpg > /dev/null 2>&1; then
+		echo "install-$GLYNDOR_PRODUCT: installing gnupg2, needed to check the repository key"
+		case "$id" in
+			leap16.1 | tumbleweed) zypper --non-interactive install gpg2 || glyndor_fail "cannot install gnupg2" ;;
+			*) dnf -y install gnupg2 || glyndor_fail "cannot install gnupg2" ;;
+		esac
+	fi
 	for tool in $GLYNDOR_TOOLS; do command -v "$tool" > /dev/null 2>&1 || glyndor_fail "$tool is needed and was not found"; done
 
 	work="$(mktemp -d)"
