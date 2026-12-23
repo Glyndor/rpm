@@ -1,0 +1,79 @@
+name: Key expiry
+
+# Opens an issue thirty days before a public signing key this repository publishes expires. Only the
+# public key in keyring/ is read, and nothing of it is run: the script reads the file with gpg.
+#
+# It holds a write scope, so it lives in its own workflow and not in one a pull request can start:
+# it runs on the clock and by hand from the default branch, and never on a pull request.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One pass at a time, so two passes cannot write the same issue twice.
+  group: key-expiry
+  cancel-in-progress: false
+
+jobs:
+  key-expiry:
+    name: key expiry
+    # No job-level `if:`: a check job may not be switched off by a condition. The guard is its first
+    # step and decides for the steps after it, which read its output and end the job when it said no:
+    # a run that is not a scheduled or manual run of the default branch never reaches the step that
+    # holds the write token.
+    runs-on: ubuntu-26.04
+    # Not measured yet: one gpg read and a few gh calls, so five minutes is far above the real duration.
+    # It bounds a hang, which would otherwise cost the six-hour default.
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write # open or write to the issue that says a key is about to expire
+    steps:
+      - name: Guard the event
+        id: guard
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          go=false
+          if [ -n "$DEFAULT_BRANCH" ]; then
+            case "$EVENT_NAME" in
+            schedule | workflow_dispatch)
+              if [ -n "$REF" ] && [ "$REF" = "refs/heads/$DEFAULT_BRANCH" ]; then
+                go=true
+              fi
+              ;;
+            esac
+          fi
+          if [ "$go" = true ]; then
+            echo "key-expiry: continues on $EVENT_NAME"
+          elif [ -z "$DEFAULT_BRANCH" ]; then
+            echo "key-expiry: nothing to do: the default branch of $REPO is not known"
+          elif [ "$EVENT_NAME" = schedule ] || [ "$EVENT_NAME" = workflow_dispatch ]; then
+            echo "key-expiry: nothing to do: this $EVENT_NAME run is on ${REF:-no ref}, not on the default branch $DEFAULT_BRANCH"
+          else
+            echo "key-expiry: nothing to do: $EVENT_NAME is not a case this check handles"
+          fi
+          echo "go=$go" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Write an issue when the public key is about to expire
+        env:
+          GO: ${{ steps.guard.outputs.go }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$GO" != true ]; then
+            echo "key-expiry: the guard refused this run; nothing is written"
+            exit 0
+          fi
+          bash ./scripts/monitoring/key-expiry.sh keyring/glyndor-rpm-key.asc

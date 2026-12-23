@@ -218,6 +218,11 @@ tests/keyring/archive-key.test.sh
 	keyring/**
 	tests/keyring/**
 
+tests/monitoring/key-expiry.test.sh
+	.github/workflows/key-expiry.yml
+	scripts/monitoring/key-expiry.sh
+	tests/monitoring/**
+
 tests/monitoring/retry-scheduled.test.sh
 	scripts/monitoring/retry-scheduled.sh
 	tests/monitoring/**

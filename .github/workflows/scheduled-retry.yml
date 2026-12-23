@@ -9,6 +9,7 @@ on:
   workflow_run:
     workflows:
       - "Freshness"
+      - "Key expiry"
       - "Publish rpm repository"
     types: [completed]
     branches: [main]
@@ -88,6 +89,7 @@ jobs:
           LABELS: "type:bug,prio:P1"
           WATCHED: >-
             freshness.yml:rerun
+            key-expiry.yml:rerun
             publish.yml:report
         run: |
           if [ "$GO" != true ]; then

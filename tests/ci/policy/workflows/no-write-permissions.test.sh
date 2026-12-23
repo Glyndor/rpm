@@ -69,7 +69,11 @@ def scopes(value):
     return {f"unreadable: {value!r}"}
 
 
-ALLOWED = {("scheduled-retry.yml", "actions: write"), ("scheduled-retry.yml", "issues: write")}
+ALLOWED = {
+    ("scheduled-retry.yml", "actions: write"),
+    ("scheduled-retry.yml", "issues: write"),
+    ("key-expiry.yml", "issues: write"),
+}
 
 files = sorted(glob.glob(os.path.join(sys.argv[1], "*.y*ml")))
 if not files:
