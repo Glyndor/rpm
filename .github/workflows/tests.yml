@@ -231,6 +231,7 @@ jobs:
         ./tests/installer/install-template.test.sh
         ./tests/keyring/archive-key.test.sh
         ./tests/keyring/readme-fingerprint.test.sh
+        ./tests/monitoring/key-expiry.test.sh
         ./tests/monitoring/retry-scheduled.test.sh
         ./tests/publish/admit-products.test.sh
         ./tests/publish/check-plan-age.test.sh

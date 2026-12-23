@@ -80,3 +80,14 @@ jobs:
     with:
       workflow: scheduled-retry.yml
       max-age-hours: 24
+
+  # key-expiry.yml runs once a day and writes the warning about a public signing key. A stopped schedule is
+  # the same silence as any other, so it is watched at the limit of a daily cron.
+  freshness-key-expiry:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/reusable-schedule-freshness.yml
+    with:
+      workflow: key-expiry.yml
+      max-age-days: 3

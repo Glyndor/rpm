@@ -110,6 +110,10 @@ with a `schedule` needs a watcher there, and a test fails without one. A new
 scheduled workflow is added to the lists in `scheduled-retry.yml` (its name and its
 file) as well as to the freshness watchers.
 
+`key-expiry.yml` opens an issue thirty days before the public signing key in `keyring/` expires. It runs once
+a day and by hand, never on a pull request, because it holds a write scope; its guard step lets the script run
+only on the default branch. `freshness.yml` watches it at the limit of a daily cron.
+
 `scheduled-retry.yml` starts a failed scheduled run again once, and opens an issue
 when the second attempt fails too. A publication is not started again: its first
 failure opens the issue, and its next scheduled run is the retry.
