@@ -106,7 +106,7 @@ known_products="$(rows "$CONFIG_DIR/products.txt" | cut -f1)"
 while read -r fname ftag fextra || [ -n "$fname" ]; do
 	if [ -z "$fname" ] || [ "${fname:0:1}" = "#" ]; then continue; fi
 	if [ -n "$fextra" ] || [ -z "$ftag" ]; then die "config/floor.txt has a malformed line for '$fname'"; fi
-	printf '%s\n' "$known_products" | grep -qxF -- "$fname" || die "config/floor.txt names '$fname', which is not a product of config/products.txt"
+	grep -qxF -- "$fname" <<<"$known_products" || die "config/floor.txt names '$fname', which is not a product of config/products.txt"
 	fkind="$(rows "$CONFIG_DIR/products.txt" | awk -F'\t' -v n="$fname" '$1 == n { print $2 }')"
 	floor_v="$(evr_of "$ftag" "$fkind")" || die "config/floor.txt has a malformed line for '$fname'"
 	[ "$fname" = "$PRODUCT" ] || continue
@@ -209,7 +209,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 	case "$line" in '' | '#'*) continue ;; esac
 	[[ "$line" =~ ^[a-z0-9][a-z0-9-]*$ ]] \
 		|| die "$PQ_LIST is malformed: '$line' is not a product name; a comment takes a line of its own"
-	printf '%s\n' "$known_products" | grep -qxF -- "$line" \
+	grep -qxF -- "$line" <<<"$known_products" \
 		|| die "$PQ_LIST names '$line', which is not a product of config/products.txt; a typo must not drop a requirement"
 	[ "$line" != "$PRODUCT" ] || pq_required=1
 done < "$PQ_LIST"
@@ -374,7 +374,7 @@ for file in "${rpms[@]}"; do
 	for rel in provides obsoletes conflicts requires recommends suggests supplements enhances; do
 		stem="$(printf '%s' "${rel%s}" | tr '[:lower:]' '[:upper:]')"
 		rels="$(list_of "$verified" "${stem}NAME" "%{${stem}NAME}|%{${stem}FLAGS:depflags}|%{${stem}VERSION}" '^[^|[:cntrl:]]+\|[<>=]*\|[^|[:cntrl:]]*$')" || exit 1
-		if [ "$rel" = provides ] && ! printf '%s\n' "$rels" | cut -d'|' -f1 | grep -qxF -- "${f[0]}"; then
+		if [ "$rel" = provides ] && ! grep -qxF -- "${f[0]}" < <(cut -d'|' -f1 <<<"$rels"); then
 			die "$file does not provide its own name '${f[0]}'; the list of what it provides cannot be trusted"
 		fi
 		while IFS= read -r relname; do

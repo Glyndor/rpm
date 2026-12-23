@@ -14,5 +14,5 @@ set -euo pipefail
 export LC_ALL=C
 die() { echo "::error::tree-digest: $*" >&2; exit 1; }
 if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then die "usage: tree-digest.sh <tree>"; fi
-if find "$1" -mindepth 1 ! -type f ! -type d -print -quit | grep -q .; then die "$1 holds something that is neither a file nor a folder"; fi
+if grep -q . < <(find "$1" -mindepth 1 ! -type f ! -type d -print -quit); then die "$1 holds something that is neither a file nor a folder"; fi
 (cd "$1" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum) | sha256sum | cut -d' ' -f1

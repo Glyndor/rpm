@@ -25,7 +25,7 @@ for n in "${names[@]}"; do
 	if [ ! -f "$TREE/install/$n" ] || [ -L "$TREE/install/$n" ]; then die "install/$n is not a regular file"; fi
 	[[ "$n" =~ ^[a-z0-9-]+$ ]] || die "install/$n is not the name of a product"
 done
-if find "$TREE/install" -mindepth 2 -print -quit | grep -q .; then die "install/ holds a folder"; fi
+if grep -q . < <(find "$TREE/install" -mindepth 2 -print -quit); then die "install/ holds a folder"; fi
 "$HERE/scripts/build/build-installers.sh" "$PUB" "$WORK/install" "${names[@]}" > /dev/null
 for n in "${names[@]}"; do
 	cmp -s "$WORK/install/$n" "$TREE/install/$n" || die "install/$n is not what scripts/installer/install-template.sh renders for $n"
