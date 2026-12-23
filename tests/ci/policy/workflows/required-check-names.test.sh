@@ -40,8 +40,8 @@ check() { # <description> <expected> <actual>
 
 # The workflows that are not pull request checks: the events each may run on, and no other. The
 # publication runs from the schedule or by hand, from main; none of its jobs may produce a name the
-# ruleset requires.
-EXEMPT="publish.yml=schedule,workflow_dispatch"
+# ruleset requires. The retry pass runs from the clock, by hand or after a scheduled run, from main.
+EXEMPT="publish.yml=schedule,workflow_dispatch scheduled-retry.yml=schedule,workflow_dispatch,workflow_run"
 
 # The workflows that run on a pull request and on other events too: the events, and no other. Their
 # names are read like any other, since a pull request shows them.
@@ -66,7 +66,8 @@ workflow-lint / workflow-lint"
 # job nobody declared is still named.
 ADVISORY="dependabot-freshness / dependabot freshness
 freshness-itself / schedule freshness
-freshness-publish / schedule freshness"
+freshness-publish / schedule freshness
+freshness-retry / schedule freshness"
 
 # names <root>: the check names the workflows of the tree produce, one per line with the
 # file that produces it; and one line per offence of the event rule.
