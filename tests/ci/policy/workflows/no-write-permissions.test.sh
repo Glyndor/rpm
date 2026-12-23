@@ -73,6 +73,8 @@ ALLOWED = {
     ("scheduled-retry.yml", "actions: write"),
     ("scheduled-retry.yml", "issues: write"),
     ("key-expiry.yml", "issues: write"),
+    ("dependabot-merge.yml", "contents: write"),
+    ("dependabot-merge.yml", "issues: write"),
 }
 
 files = sorted(glob.glob(os.path.join(sys.argv[1], "*.y*ml")))

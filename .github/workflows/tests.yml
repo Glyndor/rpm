@@ -197,6 +197,8 @@ jobs:
         ./tests/build/build-installers.test.sh
         ./tests/build/release-package.test.sh
         ./tests/build/repo-file.test.sh
+        ./tests/ci/dependabot/first-seen.test.sh
+        ./tests/ci/dependabot/merge.test.sh
         ./tests/ci/docs/documented-test-command.test.sh
         ./tests/ci/policy/rules/cancel-policy.test.sh
         ./tests/ci/policy/rules/jobs-are-bounded.test.sh
