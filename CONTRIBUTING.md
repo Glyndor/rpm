@@ -118,6 +118,12 @@ only on the default branch. `freshness.yml` watches it at the limit of a daily c
 when the second attempt fails too. A publication is not started again: its first
 failure opens the issue, and its next scheduled run is the retry.
 
+`dependabot-merge.yml` merges a green Dependabot patch or minor seven days after it first saw what the
+pull request proposes (it says so in a comment there; editing or deleting that comment starts the seven days
+again, and so does a change in what is proposed, down to the lines next to a changed one), security updates
+included; anything that cannot be read as a patch or minor, a major, a removed or renamed file and a change
+under `scripts/verify/` wait for a person; what cannot merge is written in an issue.
+
 A file may hold 500 lines of code (comments and blank lines do not count), and a
 folder twenty files directly. A folder over twenty is listed with a ceiling and a
 reason in `.github/folder-limit-exceptions.txt`; the ceiling can only go down.

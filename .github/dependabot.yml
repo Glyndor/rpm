@@ -13,6 +13,8 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    cooldown:
+      default-days: 7
     labels: ["type:deps", "type:ci"]
     open-pull-requests-limit: 10
     groups:
@@ -35,6 +37,8 @@ updates:
     directory: "/scripts/verify"
     schedule:
       interval: "daily"
+    cooldown:
+      default-days: 7
     labels: ["type:deps", "type:security"]
     open-pull-requests-limit: 5
     groups:

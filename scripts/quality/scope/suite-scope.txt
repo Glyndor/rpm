@@ -52,6 +52,16 @@
 #
 # ---------------------------------------------------------------------------
 
+tests/ci/dependabot/first-seen.test.sh
+	scripts/ci/dependabot/first-seen.sh
+	tests/ci/dependabot/**
+
+tests/ci/dependabot/merge.test.sh
+	scripts/ci/dependabot/merge.sh
+	scripts/ci/dependabot/first-seen.sh
+	tests/ci/dependabot/**
+	.github/workflows/dependabot-merge.yml
+
 tests/ci/docs/documented-test-command.test.sh
 	CONTRIBUTING.md
 	tests/ci/docs/**
