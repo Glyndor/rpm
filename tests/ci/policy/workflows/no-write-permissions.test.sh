@@ -218,6 +218,40 @@ check "a planted guard that passes its checks is not reported" "" \
 	"$(guard "$(plant good "$(retry_job "$guard_step
 $script_step")")/w.yml")"
 
+# The guard's run block as it ships, run with each event's values in its environment: a
+# scheduled or manual run continues only from the default branch; a run that another
+# workflow woke continues only when it is a scheduled run of this repository on the default
+# branch; and nothing continues while the default branch is not known.
+python3 -I - "$HERE/.github/workflows/scheduled-retry.yml" > "$WORK/guard.sh" <<'PY'
+import sys
+
+import yaml
+
+steps = yaml.safe_load(open(sys.argv[1]))["jobs"]["retry"]["steps"]
+print(steps[0]["run"])
+PY
+guard_go() { # <event> <ref> <default branch> <run's event> <run's branch> <run's repository>
+	local out="$WORK/guard.out"
+	: > "$out"
+	env -i PATH="$PATH" GITHUB_OUTPUT="$out" EVENT_NAME="$1" REF="$2" REPO=o/r \
+		DEFAULT_BRANCH="$3" WR_EVENT="$4" WR_BRANCH="$5" WR_REPO="$6" bash -e "$WORK/guard.sh" >/dev/null 2>&1
+	sed -n 's/^go=//p' "$out"
+}
+check "a scheduled run on the default branch continues" "true" "$(guard_go schedule refs/heads/main main "" "" "")"
+check "a manual run on the default branch continues" "true" "$(guard_go workflow_dispatch refs/heads/main main "" "" "")"
+check "a manual run on another branch stops" "false" "$(guard_go workflow_dispatch refs/heads/feature main "" "" "")"
+check "a scheduled run on another branch stops" "false" "$(guard_go schedule refs/heads/feature main "" "" "")"
+check "a manual run with no ref stops" "false" "$(guard_go workflow_dispatch "" main "" "" "")"
+check "a manual run with no default branch known stops" "false" "$(guard_go workflow_dispatch refs/heads/main "" "" "" "")"
+check "a scheduled run with no default branch known stops" "false" "$(guard_go schedule refs/heads/main "" "" "" "")"
+check "a run another workflow woke, with no default branch known, stops though its values match" "false" \
+	"$(guard_go workflow_run refs/heads/main "" schedule "" o/r)"
+check "a run another workflow woke, scheduled on the default branch of this repository, continues" "true" \
+	"$(guard_go workflow_run refs/heads/main main schedule main o/r)"
+check "a run another workflow woke on a push stops" "false" "$(guard_go workflow_run refs/heads/main main push main o/r)"
+check "a run another workflow woke from a fork stops" "false" "$(guard_go workflow_run refs/heads/main main schedule main fork/r)"
+check "an event the pass does not handle stops" "false" "$(guard_go push refs/heads/main main "" "" "")"
+
 echo "$pass passed, $fail failed"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"
 [ "$fail" -eq 0 ]

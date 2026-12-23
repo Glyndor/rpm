@@ -41,6 +41,7 @@ jobs:
         id: guard
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           WR_EVENT: ${{ github.event.workflow_run.event }}
@@ -48,18 +49,28 @@ jobs:
           WR_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
         run: |
           go=false
-          case "$EVENT_NAME" in
-          schedule | workflow_dispatch) go=true ;;
-          workflow_run)
-            if [ "$WR_EVENT" = schedule ] && [ "$WR_BRANCH" = "$DEFAULT_BRANCH" ] && [ "$WR_REPO" = "$REPO" ]; then
-              go=true
-            fi
-            ;;
-          esac
+          if [ -n "$DEFAULT_BRANCH" ]; then
+            case "$EVENT_NAME" in
+            schedule | workflow_dispatch)
+              if [ -n "$REF" ] && [ "$REF" = "refs/heads/$DEFAULT_BRANCH" ]; then
+                go=true
+              fi
+              ;;
+            workflow_run)
+              if [ "$WR_EVENT" = schedule ] && [ "$WR_BRANCH" = "$DEFAULT_BRANCH" ] && [ "$WR_REPO" = "$REPO" ]; then
+                go=true
+              fi
+              ;;
+            esac
+          fi
           if [ "$go" = true ]; then
             echo "retry-scheduled: continues on $EVENT_NAME"
+          elif [ -z "$DEFAULT_BRANCH" ]; then
+            echo "retry-scheduled: nothing to do: the default branch of $REPO is not known"
           elif [ "$EVENT_NAME" = workflow_run ]; then
             echo "retry-scheduled: nothing to do: the run that woke it is a $WR_EVENT run of $WR_BRANCH from $WR_REPO, not a scheduled run of $REPO on $DEFAULT_BRANCH"
+          elif [ "$EVENT_NAME" = schedule ] || [ "$EVENT_NAME" = workflow_dispatch ]; then
+            echo "retry-scheduled: nothing to do: this $EVENT_NAME run is on ${REF:-no ref}, not on the default branch $DEFAULT_BRANCH"
           else
             echo "retry-scheduled: nothing to do: $EVENT_NAME is not a case this pass handles"
           fi
