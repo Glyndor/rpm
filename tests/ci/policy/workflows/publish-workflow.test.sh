@@ -149,6 +149,22 @@ else:
         say("keeps the index pairs for other than 14 days in", "publish")
     if not art_i < up_i:
         say("uploads the index pairs after the upload in", "publish")
+# the job that proves what the channel serves: while it is a placeholder it exists, names no secret, has no environment,
+# reads with contents: read only, is bounded, and does not stop the publication
+prove = wf["jobs"].get("prove")
+if prove is None:
+    say("there is no job prove")
+else:
+    if SECRET.search(yaml.dump(prove)):
+        say("prove names a secret")
+    if prove.get("environment"):
+        say("prove has an environment")
+    if prove.get("permissions") != {"contents": "read"}:
+        say("the permissions of prove are not exactly contents: read")
+    if "timeout-minutes" not in prove:
+        say("prove has no timeout-minutes")
+    if any("${{" in st.get("run", "") or re.search(r"\bexit\b|::error::", st.get("run", "")) for st in prove["steps"]):
+        say("prove has an expression in a run, or stops with an error")
 print("\n".join(out))
 PY
 }
@@ -197,6 +213,13 @@ plant "the index pairs artifact under another name" 's = s.replace("name: index-
 plant "the index pairs artifact without its attempt" 's = s.replace("name: index-pairs-${{ github.run_attempt }}", "name: index-pairs")' "does not upload the index pairs as the artifact index-pairs"
 plant "the index pairs artifact with an action not pinned by SHA" 's = s.replace("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          # One artifact per attempt", "actions/upload-artifact@v7\n        with:\n          # One artifact per attempt")' "uploads the index pairs with an action not pinned by SHA"
 plant "the index pairs kept for another time" 's = s.replace("retention-days: 14", "retention-days: 7", 1)' "keeps the index pairs for other than 14 days"
+plant "the placeholder prove job is missing" 's = s.replace("  prove:\n", "  proof:\n")' "there is no job prove"
+plant "a prove job that names a secret" 's = s.replace("        run: echo \"::notice::the proof", "        env:\n          K: ${{ secrets.GLYNDOR_RPM_GPG_PRIVATE_KEY }}\n        run: echo \"::notice::the proof")' "prove names a secret"
+plant "a prove job with an environment" 's = s.replace("    runs-on: ubuntu-26.04\n    # Bound: one notice", "    runs-on: ubuntu-26.04\n    environment: publish\n    # Bound: one notice")' "prove has an environment"
+plant "a prove job with write permission" 's = s.replace("      contents: read\n    steps:\n      - name: Placeholder", "      contents: write\n    steps:\n      - name: Placeholder")' "the permissions of prove are not exactly contents: read"
+plant "a prove job with no timeout" 's = s.replace("    timeout-minutes: 5\n", "")' "prove has no timeout-minutes"
+plant "a prove job that stops with an error" 's = s.replace("echo \"::notice::the proof", "echo \"::error::the proof")' "prove has an expression in a run, or stops with an error"
+plant "a prove job with an expression in its run" 's = s.replace("it proves nothing yet\"", "it proves nothing yet ${{ github.sha }}\"")' "prove has an expression in a run, or stops with an error"
 
 # --- the real workflow ------------------------------------------------------------------------------
 found="$(audit "$WF")"
