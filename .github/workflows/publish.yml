@@ -263,6 +263,22 @@ jobs:
       - name: The installers and the index page are the ones this commit renders
         # No signature covers them and people run the installers as root: they are rendered again here and compared.
         run: bash scripts/publish/check-static-files.sh "$RUNNER_TEMP/tree" keyring/glyndor-rpm-key.asc
+      # Only reads the bucket, it writes nothing: the pairs the upload below is about to replace are kept before any upload runs.
+      - name: Keep the index pairs this publication is about to replace
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.GLYNDOR_RPM_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.GLYNDOR_RPM_R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL: ${{ secrets.GLYNDOR_RPM_R2_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+        run: bash scripts/publish/keep-index-pairs.sh "$RUNNER_TEMP/tree" glyndor-rpm "$RUNNER_TEMP/index-pairs"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # One artifact per attempt, so that a run that is run again keeps its own: recover.yml takes the earliest one.
+          name: index-pairs-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/index-pairs
+          if-no-files-found: error
+          # How long a publication that did not finish can still be recovered from (recover.yml).
+          retention-days: 14
       - name: Upload to R2
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.GLYNDOR_RPM_R2_ACCESS_KEY_ID }}
@@ -272,7 +288,8 @@ jobs:
         run: |
           set -euo pipefail
           work="$(mktemp -d "$RUNNER_TEMP/sync.XXXXXX")"
-          bash scripts/publish/sync-tree.sh "$RUNNER_TEMP/tree" glyndor-rpm "$work"
+          # The pairs that were kept above are the ones the rollback puts back; the upload refuses to go on when the bucket changed since they were kept.
+          bash scripts/publish/sync-tree.sh "$RUNNER_TEMP/tree" glyndor-rpm "$work" --previous "$RUNNER_TEMP/index-pairs"
       - name: Purge the Cloudflare cache
         env:
           CF_TOKEN: ${{ secrets.GLYNDOR_CF_PURGE_TOKEN }}

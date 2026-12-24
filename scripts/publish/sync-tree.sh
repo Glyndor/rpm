@@ -2,7 +2,7 @@
 #
 # Upload a verified repository tree to the bucket in an order that never leaves it half done.
 #
-# Usage: sync-tree.sh <tree> <bucket> <work-dir>
+# Usage: sync-tree.sh <tree> <bucket> <work-dir> [--previous <dir>]
 #
 # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_ENDPOINT_URL come from the environment (the
 # endpoint is a secret and never reaches argv). Stages, in this order:
@@ -13,7 +13,9 @@
 #      changes its bytes, and nothing here compares by size.
 #   2. the files that change in place and that no metadata points into: repository files, the key,
 #      the installers, the index page.
-#   3. the previous repomd.xml and repomd.xml.asc of every repository are kept in <work-dir>.
+#   3. the previous repomd.xml and repomd.xml.asc of every repository are kept in <work-dir>. With --previous <dir>,
+#      the previous pair of every repository is read from <dir>/previous/<id>/<arch>/ instead of being downloaded,
+#      and the bucket is still read and the two must be the same bytes.
 #   4. for each repository, the signature and then repomd.xml. This is the one moment a client can
 #      see an index and a signature that do not match, and it fails closed (the client refuses it).
 #   5. every pair is read back from the bucket (not through the cache) and checked against the key;
@@ -26,12 +28,18 @@
 # Requires: aws (CLI v2), jq, gpg, gpgv, sha256sum.
 set -euo pipefail
 export LC_ALL=C
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC1091 # the path is resolved at run time
+. "$HERE/scripts/publish/bucket-revision.sh"
 
 die() { echo "::error::sync-tree: $*" >&2; exit 1; }
-[ "$#" -eq 3 ] || die "usage: sync-tree.sh <tree> <bucket> <work-dir>"
+PREVIOUS=""
+if [ "$#" -eq 5 ] && [ "$4" = "--previous" ]; then PREVIOUS="$5"
+elif [ "$#" -ne 3 ]; then die "usage: sync-tree.sh <tree> <bucket> <work-dir> [--previous <dir>]"; fi
 TREE="$1"; BUCKET="$2"; WORK="$3"
 [[ "$BUCKET" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "the bucket name '$BUCKET' is not a bucket name"
 if [ ! -d "$TREE" ] || [ ! -d "$WORK" ]; then die "$TREE and $WORK must be directories"; fi
+if [ -n "$PREVIOUS" ] && [ ! -d "$PREVIOUS" ]; then die "$PREVIOUS must be a directory"; fi
 [ -n "${AWS_ENDPOINT_URL:-}" ] || die "AWS_ENDPOINT_URL is empty; refusing to talk to the default endpoint"
 if [ -n "${AWS_ENDPOINT_URL_S3:-}" ] || [ -n "${AWS_IGNORE_CONFIGURED_ENDPOINT_URLS:-}" ]; then die "a variable that redirects the endpoint is set"; fi
 if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ]; then die "the bucket credentials are not set"; fi
@@ -41,6 +49,8 @@ s3() { aws s3 "$@" --only-show-errors --no-progress; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 
 mapfile -t FILES < <(cd "$TREE" && find . -type f -printf '%P\n' | sort)
+# The AWS CLI returns every page of this listing by itself. Never add --no-paginate or --max-items here: a listing that
+# stops at one page hides the repositories past it, and the check of the kept pairs would refuse a bucket nobody changed.
 aws s3api list-objects-v2 --bucket "$BUCKET" --output json > "$WORK/listing.json" || die "cannot list the bucket"
 declare -A THERE=()
 while IFS=$'\t' read -r key _modified; do THERE[$key]=1; done \
@@ -58,22 +68,28 @@ is_by_hash() { # packages and checksum-named metadata
 # written, and the previous pair of every repository is kept for the case that the read back fails.
 mapfile -t PAIRS < <(for f in "${FILES[@]}"; do case "$f" in */repodata/repomd.xml) echo "${f%/repodata/repomd.xml}" ;; esac; done)
 mkdir -p "$WORK/previous" "$WORK/back"
-revision_of() { # <repomd.xml>: its revision, or nothing
-	local r
-	r="$(head -c 1048576 "$1" | sed -n 's|.*<revision>\([0-9]*\)</revision>.*|\1|p' | head -1)"
-	[[ "$r" =~ ^[0-9]{9,11}$ ]] && printf '%s' "$r"
-	return 0
+# With --previous <dir>: the pair kept there is the one that goes back, and the bucket must still hold exactly that pair.
+check_kept() { # <repository>: the bucket's pair (in work-dir) must be the kept one; the kept one is copied to work-dir
+	local r="$1" kept="$PREVIOUS/previous/$1"
+	[ -f "$kept/repomd.xml" ] && [ -f "$kept/repomd.xml.asc" ] || die "$PREVIOUS holds no previous pair of $r"
+	if ! cmp -s "$WORK/previous/$r/repomd.xml" "$kept/repomd.xml" || ! cmp -s "$WORK/previous/$r/repomd.xml.asc" "$kept/repomd.xml.asc"; then
+		die "the bucket changed since the previous pairs were kept; refusing to publish over it"
+	fi
+	cp "$kept/repomd.xml" "$kept/repomd.xml.asc" "$WORK/previous/$r/"
 }
 for r in "${PAIRS[@]}"; do
 	mkdir -p "$WORK/previous/$r"
 	if [ -n "${THERE[$r/repodata/repomd.xml]:-}" ]; then
 		s3 cp "s3://$BUCKET/$r/repodata/repomd.xml" "$WORK/previous/$r/repomd.xml" || die "cannot keep the previous $r/repodata/repomd.xml"
 		s3 cp "s3://$BUCKET/$r/repodata/repomd.xml.asc" "$WORK/previous/$r/repomd.xml.asc" || die "cannot keep the previous signature of $r"
+		if [ -n "$PREVIOUS" ]; then check_kept "$r"; fi
 		have="$(revision_of "$WORK/previous/$r/repomd.xml")"
 		[ -n "$have" ] || die "the repomd.xml of $r in the bucket has no revision I can read; refusing to replace it"
 		want="$(revision_of "$TREE/$r/repodata/repomd.xml")"
 		[ -n "$want" ] || die "the repomd.xml of $r in the tree has no revision I can read"
 		[ "$have" -le "$want" ] || die "the bucket holds $r at revision $have, newer than the tree's $want; a repository never goes back"
+	elif [ -n "$PREVIOUS" ] && [ -f "$PREVIOUS/previous/$r/repomd.xml" ]; then
+		die "the bucket changed since the previous pairs were kept; refusing to publish over it"
 	fi
 done
 

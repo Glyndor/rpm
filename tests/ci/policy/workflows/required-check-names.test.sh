@@ -42,7 +42,7 @@ check() { # <description> <expected> <actual>
 # publication runs from the schedule or by hand, from main; none of its jobs may produce a name the
 # ruleset requires. The retry pass runs from the clock, by hand or after a scheduled run, from main.
 # The key-expiry writer holds a write scope, so it runs from the clock and by hand from main only.
-EXEMPT="publish.yml=schedule,workflow_dispatch scheduled-retry.yml=schedule,workflow_dispatch,workflow_run key-expiry.yml=schedule,workflow_dispatch dependabot-merge.yml=workflow_dispatch"
+EXEMPT="publish.yml=schedule,workflow_dispatch recover.yml=workflow_dispatch scheduled-retry.yml=schedule,workflow_dispatch,workflow_run key-expiry.yml=schedule,workflow_dispatch dependabot-merge.yml=workflow_dispatch"
 
 # The workflows that run on a pull request and on other events too: the events, and no other. Their
 # names are read like any other, since a pull request shows them.

@@ -529,6 +529,12 @@ tests/ci/policy/workflows/publish-workflow.test.sh
 	scripts/publish/**
 	tests/ci/policy/workflows/**
 
+tests/ci/policy/workflows/recovery-workflow.test.sh
+	.github/workflows/publish.yml
+	.github/workflows/recover.yml
+	scripts/publish/**
+	tests/ci/policy/workflows/**
+
 tests/installer/install-template.test.sh
 	config/**
 	keyring/**
