@@ -17,6 +17,8 @@ name: Publish rpm repository
 #             with the archive key in the one step that builds. No bucket credentials.
 #   publish   environment publish, contents: read. Verifies the tree it downloads, then uploads it with
 #             the bucket credentials and purges the cache. No archive key.
+#   prove     contents: read. Reads the channel back after the upload and the purge and compares it with the
+#             tree. No secret, no environment: it takes what it needs from the jobs above as artifacts.
 # Every job that names a secret declares the environment `publish` (deployment policy: main only) and
 # opens with a step that refuses any event or ref but the allowed ones; a test holds both.
 
@@ -214,6 +216,8 @@ jobs:
     if: ${{ needs.plan.outputs.mode == 'publish' }}
     runs-on: ubuntu-26.04
     environment: publish
+    outputs:
+      pairs-digest: ${{ steps.pairs-digest.outputs.digest }}
     # Bound, not yet measured: an upload of the new files and a purge of a few dozen URLs.
     timeout-minutes: 30
     permissions:
@@ -271,6 +275,10 @@ jobs:
           AWS_ENDPOINT_URL: ${{ secrets.GLYNDOR_RPM_R2_ENDPOINT }}
           AWS_DEFAULT_REGION: auto
         run: bash scripts/publish/keep-index-pairs.sh "$RUNNER_TEMP/tree" glyndor-rpm "$RUNNER_TEMP/index-pairs"
+      - id: pairs-digest
+        name: Say which index pairs this job kept
+        # The digest of the folder as it is uploaded below. The prove job takes the artifact that has it, whatever its attempt.
+        run: echo "digest=$(bash scripts/publish/tree-digest.sh "$RUNNER_TEMP/index-pairs")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # One artifact per attempt, so that a run that is run again keeps its own: recover.yml takes the earliest one.
@@ -297,3 +305,49 @@ jobs:
         run: bash scripts/publish/purge-cache.sh "$ARCHIVE_URL" "$RUNNER_TEMP/tree" 120
       - name: Read the indexes back through the public address
         run: bash scripts/publish/readback-public.sh "$ARCHIVE_URL" "$RUNNER_TEMP/tree" keyring/glyndor-rpm-key.asc
+
+  prove:
+    name: Prove what the channel serves
+    needs: [plan, sign, publish]
+    if: ${{ needs.plan.outputs.mode == 'publish' }}
+    runs-on: ubuntu-26.04
+    # Bound: the read back of 14 repositories, 6 attempts 10 s apart, inside the 600 s budget of the script.
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tree
+          path: ${{ runner.temp }}/tree
+      # The pairs are found by their digest, not by their name. The name carries the attempt that made them, and a re-run of
+      # this job alone finds no artifact of its own attempt (publish is not run again), so every pairs artifact of the run is
+      # taken, each in its own folder, and the one with the digest publish gave as an output is selected below.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: index-pairs-*
+          path: ${{ runner.temp }}/pairs
+      - name: The artifact is the tree the signing job made
+        env:
+          SIGNED: ${{ needs.sign.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$SIGNED" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the signing job gave no digest of its tree"; exit 1; }
+          [ "$(bash scripts/publish/tree-digest.sh "$RUNNER_TEMP/tree")" = "$SIGNED" ] || { echo "::error::the artifact is not the tree the signing job made"; exit 1; }
+      - id: pairs
+        name: The pairs the publish job kept, by their digest
+        env:
+          PAIRS_DIGEST: ${{ needs.publish.outputs.pairs-digest }}
+        run: |
+          set -euo pipefail
+          dir="$(bash scripts/publish/select-pairs.sh "$RUNNER_TEMP/pairs" "$PAIRS_DIGEST")"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+      - name: The channel serves what this run published
+        env:
+          PROVE_RUN_ID: ${{ github.run_id }}
+          PAIRS: ${{ steps.pairs.outputs.dir }}
+        run: bash scripts/publish/prove-served.sh "$RUNNER_TEMP/tree" keyring/glyndor-rpm-key.asc "$PAIRS"

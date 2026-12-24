@@ -87,7 +87,7 @@ for name, job in wf["jobs"].items():
         if uses.startswith("actions/download-artifact"):
             if "merge-multiple" in step["with"] or "runner.temp" not in step["with"].get("path", ""):
                 say("an artifact is merged or downloaded into the workspace in", name)
-            if not step["with"].get("name"):
+            if not (step["with"].get("name") or step["with"].get("pattern")):
                 say("an artifact downloaded without its name in", name)
         run = step.get("run", "")
         if re.search(r"\bpython3?\s+-m\b|\bpip\b", run):
@@ -149,6 +149,40 @@ else:
         say("keeps the index pairs for other than 14 days in", "publish")
     if not art_i < up_i:
         say("uploads the index pairs after the upload in", "publish")
+# the digest of the pairs is said by the publish job, computed after they are kept and before they are uploaded
+pd_i = at_step(lambda st: st.get("id") == "pairs-digest")
+if wf["jobs"]["publish"].get("outputs", {}).get("pairs-digest") != "${{ steps.pairs-digest.outputs.digest }}":
+    say("the publish job does not say the digest of the pairs it keeps", "publish")
+if not (keep_i < pd_i < art_i) or "tree-digest.sh" not in step_at(pd_i).get("run", "") or '"$RUNNER_TEMP/index-pairs"' not in step_at(pd_i).get("run", ""):
+    say("does not compute the digest of the kept pairs between keeping and uploading them, in", "publish")
+# the job that proves what the channel serves: after the upload and the purge, with no secret, read only
+prove = wf["jobs"].get("prove")
+if prove is None:
+    say("there is no job prove")
+else:
+    if prove.get("needs") != ["plan", "sign", "publish"]:
+        say("the needs of prove are not plan, sign and publish")
+    if prove.get("if", "").strip("${} ") != "needs.plan.outputs.mode == 'publish'":
+        say("prove is not conditioned on the publish mode")
+    psteps_p = prove["steps"]
+    downloads = sorted(st.get("with", {}).get("name") or st.get("with", {}).get("pattern", "") for st in psteps_p if st.get("uses", "").startswith("actions/download-artifact"))
+    if downloads != sorted(["tree", "index-pairs-*"]):
+        say("prove does not download the tree and every pairs artifact by pattern")
+    def p_at(pred):
+        return next((i for i, st in enumerate(psteps_p) if pred(st)), 99)
+    tree_i = p_at(lambda st: st.get("name", "").startswith("The artifact is the tree"))
+    sel_i = p_at(lambda st: st.get("id") == "pairs")
+    proof_i = p_at(lambda st: "prove-served.sh" in st.get("run", ""))
+    sel = psteps_p[sel_i] if sel_i < len(psteps_p) else {}
+    if "scripts/publish/select-pairs.sh" not in sel.get("run", "") or sel.get("env", {}).get("PAIRS_DIGEST") != "${{ needs.publish.outputs.pairs-digest }}":
+        say("prove does not select the pairs by the digest the publish job gave")
+    if not tree_i < sel_i < proof_i:
+        say("the pairs are not selected before the proof, after the check of the tree, in prove")
+    proof = psteps_p[proof_i] if proof_i < len(psteps_p) else {}
+    if proof.get("env", {}).get("PAIRS") != "${{ steps.pairs.outputs.dir }}":
+        say("prove does not pass the selected pairs to the proof")
+    if 'prove-served.sh "$RUNNER_TEMP/tree" keyring/glyndor-rpm-key.asc "$PAIRS"' not in proof.get("run", ""):
+        say("prove does not call prove-served.sh with the tree, the committed key and the pairs")
 print("\n".join(out))
 PY
 }
@@ -164,7 +198,7 @@ open(sys.argv[2], "w").write(s)
 PY
 	check "planted: $1" 1 "$(audit "$WORK/planted.yml" | grep -cF -- "$3")"
 }
-plant "a publish job without the environment" 's = s.replace("    environment: publish\n    # Bound, not yet measured: an upload", "    # Bound, not yet measured: an upload")' "has no environment: publish in publish"
+plant "a publish job without the environment" 's = s.replace("    environment: publish\n    outputs:\n      pairs-digest", "    outputs:\n      pairs-digest")' "has no environment: publish in publish"
 plant "a publishing job that does not compare the tree with the digest" 's = s.replace("needs.sign.outputs.digest", "needs.sign.outputs.nothing")' "does not check: compares the tree with the digest"
 plant "a publishing job that does not render the installers again" 's = s.replace("check-static-files.sh", "true")' "does not check: renders the installers again"
 plant "a publishing job that takes any plan" 's = s.replace("check-plan-age.sh", "true")' "does not check: refuses a plan"
@@ -174,7 +208,7 @@ plant "a sign job without the environment" 's = s.replace("    environment: publ
 plant "a guard that no longer names main" 's = s.replace("refs/heads/main ] || { echo \"::error::publishing", "refs/heads/dev ] || { echo \"::error::publishing")' "does not open with a step that holds"
 plant "a secret in the rehearsal" 's = s.replace("          EPOCH: ${{ needs.plan.outputs.epoch }}\n        run: bash scripts/publish/rehearse-tree.sh", "          EPOCH: ${{ needs.plan.outputs.epoch }}\n          K: ${{ secrets.GLYNDOR_RPM_GPG_PRIVATE_KEY }}\n        run: bash scripts/publish/rehearse-tree.sh")' "the rehearsal reads a secret"
 plant "the bucket credentials in the signing job" 's = s.replace("          PRODUCTS: ${{ needs.plan.outputs.products }}\n          EPOCH: ${{ needs.plan.outputs.epoch }}\n        run: bash scripts/publish/sign-tree.sh", "          PRODUCTS: ${{ needs.plan.outputs.products }}\n          EPOCH: ${{ needs.plan.outputs.epoch }}\n          R: ${{ secrets.GLYNDOR_RPM_R2_ENDPOINT }}\n        run: bash scripts/publish/sign-tree.sh")' "the job that holds the archive key holds bucket credentials"
-plant "write permissions on a job" 's = s.replace("    environment: publish\n    # Bound, not yet measured: an upload of the new files and a purge of a few dozen URLs.\n    timeout-minutes: 30\n    permissions:\n      contents: read", "    environment: publish\n    # Bound, not yet measured: an upload of the new files and a purge of a few dozen URLs.\n    timeout-minutes: 30\n    permissions:\n      contents: write")' "the permissions are not exactly contents: read in publish"
+plant "write permissions on a job" 's = s.replace("    environment: publish\n    outputs:\n      pairs-digest: ${{ steps.pairs-digest.outputs.digest }}\n    # Bound, not yet measured: an upload of the new files and a purge of a few dozen URLs.\n    timeout-minutes: 30\n    permissions:\n      contents: read", "    environment: publish\n    # Bound, not yet measured: an upload of the new files and a purge of a few dozen URLs.\n    timeout-minutes: 30\n    permissions:\n      contents: write")' "the permissions are not exactly contents: read in publish"
 plant "a checkout of the branch instead of the commit of the run" 's = s.replace("ref: ${{ github.sha }}", "ref: ${{ github.ref }}", 1)' "a checkout of something else than the commit of the run"
 plant "a checkout of a commit another job names" 's = s.replace("ref: ${{ github.sha }}", "ref: ${{ needs.plan.outputs.sha }}", 1)' "a checkout of something else than the commit of the run"
 plant "a checkout that keeps its credentials" 's = s.replace("persist-credentials: false", "persist-credentials: true", 1)' "keeps its credentials"
@@ -188,7 +222,7 @@ plant "a manual mode that defaults to publish" 's = s.replace("default: rehearsa
 plant "a job with no timeout" 's = s.replace("    timeout-minutes: 10\n", "", 1)' "no timeout-minutes in plan"
 plant "an expression in a shell program" 's = s.replace("run: bash scripts/publish/purge-cache.sh \"$ARCHIVE_URL\"", "run: bash scripts/publish/purge-cache.sh \"${{ needs.plan.outputs.sha }}\"")' "an expression is interpolated"
 plant "pip in a job" 's = s.replace("          sudo apt-get install -y -qq rpm\n      - name: The artifact is the tree", "          sudo apt-get install -y -qq rpm\n          pip install something\n      - name: The artifact is the tree")' "runs python -m or pip"
-plant "the publish job without the plan's mode condition" 's = s.replace("    if: ${{ needs.plan.outputs.mode == \x27publish\x27 }}\n    runs-on: ubuntu-26.04\n    environment: publish\n    # Bound, not yet measured: an upload", "    runs-on: ubuntu-26.04\n    environment: publish\n    # Bound, not yet measured: an upload")' "not conditioned on the publish mode"
+plant "the publish job without the plan's mode condition" 's = s.replace("    if: ${{ needs.plan.outputs.mode == \x27publish\x27 }}\n    runs-on: ubuntu-26.04\n    environment: publish\n    outputs:\n      pairs-digest", "    runs-on: ubuntu-26.04\n    environment: publish\n    outputs:\n      pairs-digest")' "not conditioned on the publish mode"
 plant "the archive key in the uploading job" 's = s.replace("          CF_TOKEN: ${{ secrets.GLYNDOR_CF_PURGE_TOKEN }}", "          CF_TOKEN: ${{ secrets.GLYNDOR_CF_PURGE_TOKEN }}\n          K: ${{ secrets.GLYNDOR_RPM_GPG_PRIVATE_KEY }}")' "the job that uploads holds the archive key"
 plant "the index pairs kept after the upload" 'a = s.index("      - name: Keep the index pairs"); b = s.index("      - name: Upload to R2"); block = s[a:b]; s = s[:a] + s[b:]; c = s.index("      - name: Purge the Cloudflare cache"); s = s[:c] + block + s[c:]' "does not run scripts/publish/keep-index-pairs.sh before sync-tree.sh"
 plant "the index pairs artifact uploaded after the upload" 'a = s.index("      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          # One artifact"); b = s.index("      - name: Upload to R2"); block = s[a:b]; s = s[:a] + s[b:]; c = s.index("      - name: Purge the Cloudflare cache"); s = s[:c] + block + s[c:]' "uploads the index pairs after the upload"
@@ -197,6 +231,21 @@ plant "the index pairs artifact under another name" 's = s.replace("name: index-
 plant "the index pairs artifact without its attempt" 's = s.replace("name: index-pairs-${{ github.run_attempt }}", "name: index-pairs")' "does not upload the index pairs as the artifact index-pairs"
 plant "the index pairs artifact with an action not pinned by SHA" 's = s.replace("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          # One artifact per attempt", "actions/upload-artifact@v7\n        with:\n          # One artifact per attempt")' "uploads the index pairs with an action not pinned by SHA"
 plant "the index pairs kept for another time" 's = s.replace("retention-days: 14", "retention-days: 7", 1)' "keeps the index pairs for other than 14 days"
+plant "a prove job that needs less than the publication" 's = s.replace("    needs: [plan, sign, publish]\n", "    needs: [plan, sign]\n")' "the needs of prove are not plan, sign and publish"
+plant "a prove job that runs in the rehearsal too" 's = s.replace("    needs: [plan, sign, publish]\n    if: ${{ needs.plan.outputs.mode == \x27publish\x27 }}\n", "    needs: [plan, sign, publish]\n")' "prove is not conditioned on the publish mode"
+plant "a prove job with a secret" 's = s.replace("          PROVE_RUN_ID: ${{ github.run_id }}\n", "          PROVE_RUN_ID: ${{ github.run_id }}\n          K: ${{ secrets.GLYNDOR_RPM_GPG_PRIVATE_KEY }}\n")' "names the secrets ['GLYNDOR_RPM_GPG_PRIVATE_KEY'] in prove"
+plant "a prove job with an environment" 's = s.replace("    # Bound: the read back of 14 repositories", "    environment: publish\n    # Bound: the read back of 14 repositories")' "has an environment and names no secret in prove"
+plant "a prove job with write permission" 's = s.replace("    # Bound: the read back of 14 repositories, 6 attempts 10 s apart, inside the 600 s budget of the script.\n    timeout-minutes: 15\n    permissions:\n      contents: read", "    # Bound: the read back of 14 repositories, 6 attempts 10 s apart, inside the 600 s budget of the script.\n    timeout-minutes: 15\n    permissions:\n      contents: write")' "the permissions are not exactly contents: read in prove"
+plant "a prove job with no timeout" 's = s.replace("    # Bound: the read back of 14 repositories, 6 attempts 10 s apart, inside the 600 s budget of the script.\n    timeout-minutes: 15\n", "    # Bound: the read back of 14 repositories, 6 attempts 10 s apart, inside the 600 s budget of the script.\n")' "no timeout-minutes in prove"
+plant "a prove job that checks out a branch" 'a = s.index("  prove:"); b = s.index("ref: ${{ github.sha }}", a); s = s[:b] + "ref: ${{ github.ref }}" + s[b + len("ref: ${{ github.sha }}"):]' "a checkout of something else than the commit of the run in prove"
+plant "a prove job that keeps its checkout credentials" 'a = s.index("  prove:"); b = s.index("persist-credentials: false", a); s = s[:b] + "persist-credentials: true" + s[b + len("persist-credentials: false"):]' "a checkout keeps its credentials in prove"
+plant "a prove job that downloads the pairs by the attempt" 's = s.replace("          pattern: index-pairs-*\n          path: ${{ runner.temp }}/pairs", "          name: index-pairs-${{ github.run_attempt }}\n          path: ${{ runner.temp }}/pairs")' "prove does not download the tree and every pairs artifact by pattern"
+plant "a prove job that does not pass the pairs to the proof" 's = s.replace(" \"$PAIRS\"", "", 1)' "does not call prove-served.sh with the tree, the committed key and the pairs"
+plant "a prove job that passes the pairs chosen by name" 's = s.replace("PAIRS: ${{ steps.pairs.outputs.dir }}", "PAIRS: ${{ runner.temp }}/pairs/index-pairs-${{ github.run_attempt }}")' "prove does not pass the selected pairs to the proof"
+plant "a prove job that selects the pairs without the digest" 's = s.replace("PAIRS_DIGEST: ${{ needs.publish.outputs.pairs-digest }}", "PAIRS_DIGEST: ${{ needs.plan.outputs.sha }}")' "prove does not select the pairs by the digest the publish job gave"
+plant "a prove job that selects the pairs after the proof" 's = s.rstrip("\n"); a = s.index("      - id: pairs\n"); b = s.index("      - name: The channel serves what this run published"); block = s[a:b]; s = s[:a] + s[b:]; s = s.rstrip("\n") + "\n" + block.rstrip("\n") + "\n"' "the pairs are not selected before the proof"
+plant "a publish job that does not say the digest of the pairs" 's = s.replace("      pairs-digest: ${{ steps.pairs-digest.outputs.digest }}\n", "      other: x\n")' "the publish job does not say the digest of the pairs it keeps"
+plant "a publish job that digests the pairs after the upload" 'a = s.index("      - id: pairs-digest\n"); b = s.index("      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          # One artifact"); block = s[a:b]; s = s[:a] + s[b:]; c = s.index("      - name: Purge the Cloudflare cache"); s = s[:c] + block + s[c:]' "does not compute the digest of the kept pairs between keeping and uploading them"
 
 # --- the real workflow ------------------------------------------------------------------------------
 found="$(audit "$WF")"
@@ -204,7 +253,7 @@ check "the workflow keeps every rule" "" "$found"
 [ -z "$found" ] || printf '%s\n' "$found" | sed 's/^/        /'
 
 # --- the scripts the workflow calls exist and are the ones it names ---------------------------------
-for s in plan-products admit-products readmit-products rehearse-tree sign-tree sync-tree purge-cache readback-public; do
+for s in plan-products admit-products readmit-products rehearse-tree sign-tree sync-tree purge-cache readback-public prove-served select-pairs; do
 	check "scripts/publish/$s.sh exists and is called by the workflow" 1 "$([ -f "$HERE/scripts/publish/$s.sh" ] && grep -q "scripts/publish/$s.sh" "$WF" && echo 1 || echo 0)"
 done
 check "the verify step reads the tree with the committed key" 1 "$(grep -c 'verify-tree.sh "$RUNNER_TEMP/tree" keyring/glyndor-rpm-key.asc' "$WF")"
