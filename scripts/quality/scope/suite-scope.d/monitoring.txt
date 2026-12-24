@@ -1,0 +1,12 @@
+# Continues scripts/quality/scope/suite-scope.txt: read after it, see its header.
+
+# --- the monitoring gates ---------------------------------------------------
+
+tests/monitoring/key-expiry.test.sh
+	.github/workflows/key-expiry.yml
+	scripts/monitoring/key-expiry.sh
+	tests/monitoring/**
+
+tests/monitoring/retry-scheduled.test.sh
+	scripts/monitoring/retry-scheduled.sh
+	tests/monitoring/**
