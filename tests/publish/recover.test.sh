@@ -51,6 +51,9 @@ tree "$WORK/t1" 1790000000 1.2.3
 tree "$WORK/t2" 1790000300 1.2.4
 tree "$WORK/t3" 1790000600 1.2.5
 gpg --batch --armor --export 'Glyndor test <test@example.invalid>' > "$WORK/archive.asc"
+# the record of the two repositories of the fixture channel, both published at the first revision
+printf 'fc45 x86_64 published 1790000000 %s\nel9 x86_64 published 1790000000 %s\n' \
+	"$(digest "$WORK/t1/fc45/x86_64/repodata/repomd.xml")" "$(digest "$WORK/t1/el9/x86_64/repodata/repomd.xml")" > "$WORK/floor-pair.txt"
 mkdir -p "$WORK/bin"
 cp "$HERE/tests/fixtures/rpm/fake-aws.sh" "$WORK/bin/aws"; chmod +x "$WORK/bin/aws"
 cat > "$WORK/bin/curl" <<'CURL'
@@ -76,7 +79,7 @@ CURL
 chmod +x "$WORK/bin/curl"
 export PATH="$WORK/bin:$PATH" FAKE_S3="$WORK/s3" FAKE_S3_LOG="$WORK/log" FAKE_CURL_LOG="$WORK/curl.log"
 export AWS_ENDPOINT_URL="https://example.invalid" AWS_ACCESS_KEY_ID=k AWS_SECRET_ACCESS_KEY=s
-export CF_TOKEN=t CF_ZONE=0123456789abcdef0123456789abcdef
+export CF_TOKEN=fake CF_ZONE=0123456789abcdef0123456789abcdef
 
 pair() { # <tree> <repository>: the signed pair of that repository, as the bucket holds it
 	mkdir -p "$FAKE_S3/b/o/$2/repodata"
@@ -96,7 +99,7 @@ said() { grep -c -- "$1" "$WORK/out"; }
 recover() { # runs the recovery of the artifact; RPUB and RFLOOR, when set, replace the key and the floor
 	: > "$FAKE_S3_LOG"; : > "$FAKE_CURL_LOG"
 	"$RECOVER" --pairs "${RPAIRS:-$WORK/pairs}" --public-key "${RPUB:-$WORK/archive.asc}" --bucket b --url https://rpm.example.invalid \
-		--floor "${RFLOOR:-$HERE/config/published.txt}" > "$WORK/out" 2>&1
+		--floor "${RFLOOR:-$WORK/floor-pair.txt}" > "$WORK/out" 2>&1
 	echo $?
 }
 
@@ -143,7 +146,8 @@ check "5: a repository that is neither pair is refused and nothing is written" 1
 # 6: a previous pair below the floor of the file is refused, and nothing is written
 reset_bucket
 file_into "$WORK/t2/fc45/x86_64/repodata/repomd.xml" fc45/x86_64/repodata/repomd.xml
-printf 'fc45 x86_64 published 1790000100 %s\nel9 x86_64 new\n' "$(digest "$WORK/t1/fc45/x86_64/repodata/repomd.xml")" > "$WORK/floor.txt"
+printf 'fc45 x86_64 published 1790000100 %s\nel9 x86_64 published 1790000000 %s\n' \
+	"$(digest "$WORK/t1/fc45/x86_64/repodata/repomd.xml")" "$(digest "$WORK/t1/el9/x86_64/repodata/repomd.xml")" > "$WORK/floor.txt"
 below="$(RFLOOR="$WORK/floor.txt" recover)"
 check "6: a previous pair below the floor is refused, and nothing is written" 1 \
 	"$([ "$below" = 1 ] && [ "$(said 'an older signed repository was put back')" = 1 ] && [ "$(uploads)" = 0 ] && echo 1 || echo 0)"
@@ -161,6 +165,9 @@ check "9: the purge and the read back through the public address are called" 1 "
 
 # the record for the channel of three repositories: every one is new, as a publication that adds a distribution leaves it
 printf 'fc45 x86_64 new\nel9 x86_64 new\nel10 x86_64 new\n' > "$WORK/floor-new.txt"
+# the same channel where fc45 and el9 were published before and el10 is new: the record of a publication that adds el10
+printf 'fc45 x86_64 published 1790000000 %s\nel9 x86_64 published 1790000000 %s\nel10 x86_64 new\n' \
+	"$(digest "$WORK/t1/fc45/x86_64/repodata/repomd.xml")" "$(digest "$WORK/t1/el9/x86_64/repodata/repomd.xml")" > "$WORK/floor-mixed.txt"
 
 # 10: a repository the record says is new, with no kept previous pair, is skipped; the others are recovered
 reset_bucket
@@ -168,7 +175,7 @@ REPOS="fc45/x86_64 el9/x86_64 el10/x86_64" tree "$WORK/t2b" 1790000300 1.2.4
 bash "$HERE/scripts/publish/keep-index-pairs.sh" "$WORK/t2b" b "$WORK/pairs-b" > /dev/null
 pair "$WORK/t2b" el10/x86_64
 file_into "$WORK/t2b/fc45/x86_64/repodata/repomd.xml" fc45/x86_64/repodata/repomd.xml
-skipping="$(RPAIRS="$WORK/pairs-b" RFLOOR="$WORK/floor-new.txt" recover)"
+skipping="$(RPAIRS="$WORK/pairs-b" RFLOOR="$WORK/floor-mixed.txt" recover)"
 check "10: a repository never published is skipped, and the others are recovered" 1 \
 	"$([ "$skipping" = 0 ] && [ "$(bucket_hash fc45/x86_64)" = "$(tree_hash "$WORK/t1/fc45/x86_64")" ] && [ "$(bucket_hash el10/x86_64)" = "$(tree_hash "$WORK/t2b/el10/x86_64")" ] && [ "$(uploads)" = 2 ] && [ "$(said 'skipped el10 x86_64: never published, nothing to put back')" = 1 ] && [ "$(tail -n 1 "$WORK/out")" = 'recovered: 1, skipped: 1' ] && echo 1 || echo 0)"
 
@@ -184,12 +191,14 @@ check "11: every repository skipped, nothing to recover: exit 1 and nothing is w
 reset_bucket
 file_into "$WORK/t2b/fc45/x86_64/repodata/repomd.xml" fc45/x86_64/repodata/repomd.xml
 file_into "$WORK/t2b/el10/x86_64/repodata/repomd.xml" el10/x86_64/repodata/repomd.xml
-halfnew="$(RPAIRS="$WORK/pairs-b" RFLOOR="$WORK/floor-new.txt" recover)"
+halfnew="$(RPAIRS="$WORK/pairs-b" RFLOOR="$WORK/floor-mixed.txt" recover)"
 check "12: a half-written repository never published is skipped and left as it is, and the others are recovered" 1 \
 	"$([ "$halfnew" = 0 ] && [ "$(bucket_hash fc45/x86_64)" = "$(tree_hash "$WORK/t1/fc45/x86_64")" ] && [ "$(cmp -s "$FAKE_S3/b/o/el10/x86_64/repodata/repomd.xml" "$WORK/t2b/el10/x86_64/repodata/repomd.xml" && echo same)" = same ] && [ ! -f "$FAKE_S3/b/o/el10/x86_64/repodata/repomd.xml.asc" ] && [ "$(said 'skipped el10 x86_64: never published and half-written, left as it is')" = 1 ] && [ "$(tail -n 1 "$WORK/out")" = 'recovered: 1, skipped: 1' ] && echo 1 || echo 0)"
 
 # 12b: a half-written repository the record says was published, with no kept previous pair, refuses the whole recovery
-printf 'fc45 x86_64 new\nel9 x86_64 new\nel10 x86_64 published 1790000300 %s\n' "$(digest "$WORK/t2b/el10/x86_64/repodata/repomd.xml")" > "$WORK/floor-published.txt"
+printf 'fc45 x86_64 published 1790000000 %s\nel9 x86_64 published 1790000000 %s\nel10 x86_64 published 1790000300 %s\n' \
+	"$(digest "$WORK/t1/fc45/x86_64/repodata/repomd.xml")" "$(digest "$WORK/t1/el9/x86_64/repodata/repomd.xml")" \
+	"$(digest "$WORK/t2b/el10/x86_64/repodata/repomd.xml")" > "$WORK/floor-published.txt"
 reset_bucket
 file_into "$WORK/t2b/fc45/x86_64/repodata/repomd.xml" fc45/x86_64/repodata/repomd.xml
 file_into "$WORK/t2b/el10/x86_64/repodata/repomd.xml" el10/x86_64/repodata/repomd.xml
@@ -225,9 +234,61 @@ cp "$WORK/t2/fc45/x86_64/repodata/repomd.xml.asc" "$FAKE_S3/b/o/fc45/x86_64/repo
 cp "$WORK/t1/el9/x86_64/repodata/repomd.xml" "$WORK/t1/el9/x86_64/repodata/repomd.xml.asc" "$FAKE_S3/b/o/el9/x86_64/repodata/"
 rm -rf "$WORK/pairs-torn"
 bash "$HERE/scripts/publish/keep-index-pairs.sh" "$WORK/t2" b "$WORK/pairs-torn" > /dev/null 2>&1
-halfkept="$(RPAIRS="$WORK/pairs-torn" RFLOOR="$WORK/floor-new.txt" recover)"
+halfkept="$(RPAIRS="$WORK/pairs-torn" recover)"
 check "20: a kept previous pair that does not verify refuses the recovery even when the bucket holds the previous pairs, and nothing is written" 1 \
 	"$([ "$halfkept" = 1 ] && [ "$(said 'does not verify with the key')" = 1 ] && [ "$(said 'not a signed index')" = 1 ] && [ "$(said 'whole')" = 0 ] && [ "$(uploads)" = 0 ] && echo 1 || echo 0)"
+
+# 21 to 26: the new pairs of the artifact are signed by the archive key, the manifest and the record name the same
+# repositories, and a repository the record calls new holds no previous pair. Each refusal writes nothing.
+none_written() { [ "$(uploads)" = 0 ] && [ "$(grep -c 'delete-object' "$FAKE_S3_LOG" || true)" = 0 ] && [ "$(grep -c '^POST' "$FAKE_CURL_LOG" || true)" = 0 ]; }
+artifact_copy() { rm -rf "${WORK:?}/$1"; cp -R "$WORK/pairs" "$WORK/$1"; } # <name>: a copy of the artifact to alter
+
+artifact_copy pairs-newkey
+gpg --batch --yes --pinentry-mode loopback --passphrase '' --armor --detach-sign --local-user 'Other test <other@example.invalid>' \
+	--output "$WORK/pairs-newkey/new/fc45/x86_64/repomd.xml.asc" "$WORK/pairs-newkey/new/fc45/x86_64/repomd.xml"
+reset_bucket
+signed_other="$(RPAIRS="$WORK/pairs-newkey" recover)"
+check "21: a new pair signed by another key refuses the recovery, and nothing is written" 1 \
+	"$([ "$signed_other" = 1 ] && [ "$(said 'the new index in the artifact is not signed by the archive key')" = 1 ] && none_written && echo 1 || echo 0)"
+
+artifact_copy pairs-noasc
+rm -f "$WORK/pairs-noasc/new/fc45/x86_64/repomd.xml.asc"
+reset_bucket
+noasc="$(RPAIRS="$WORK/pairs-noasc" recover)"
+check "22: a new pair whose signature is missing refuses the recovery, and nothing is written" 1 \
+	"$([ "$noasc" = 1 ] && [ "$(said 'the new index in the artifact is not signed by the archive key')" = 1 ] && none_written && echo 1 || echo 0)"
+
+artifact_copy pairs-altered
+printf '<!-- altered -->\n' >> "$WORK/pairs-altered/new/fc45/x86_64/repomd.xml"
+altered_sha="$(digest "$WORK/pairs-altered/new/fc45/x86_64/repomd.xml")"
+awk -F'\t' -v OFS='\t' -v s="$altered_sha" '$1 == "fc45" && $2 == "x86_64" { $6 = s } { print }' "$WORK/pairs/manifest.tsv" > "$WORK/pairs-altered/manifest.tsv"
+reset_bucket
+altered="$(RPAIRS="$WORK/pairs-altered" recover)"
+check "23: a new index altered after it was signed, with the manifest made to match, refuses the recovery, and nothing is written" 1 \
+	"$([ "$altered" = 1 ] && [ "$(said 'the new index in the artifact is not signed by the archive key')" = 1 ] && none_written && echo 1 || echo 0)"
+
+artifact_copy pairs-short
+awk -F'\t' '$1 != "el9"' "$WORK/pairs/manifest.tsv" > "$WORK/pairs-short/manifest.tsv"
+reset_bucket
+short="$(RPAIRS="$WORK/pairs-short" recover)"
+check "24: a repository the record lists as published and the manifest does not name refuses the recovery, and nothing is written" 1 \
+	"$([ "$short" = 1 ] && [ "$(said 'el9/x86_64 is in ')" = 1 ] && [ "$(said 'and not in the artifact')" = 1 ] && none_written && echo 1 || echo 0)"
+
+reset_bucket
+short_new="$(RPAIRS="$WORK/pairs" RFLOOR="$WORK/floor-mixed.txt" recover)"
+check "24b: a repository the record lists as new and the manifest does not name refuses the recovery, and nothing is written" 1 \
+	"$([ "$short_new" = 1 ] && [ "$(said 'el10/x86_64 is in ')" = 1 ] && none_written && echo 1 || echo 0)"
+
+reset_bucket
+extra="$(RPAIRS="$WORK/pairs-b" recover)"
+check "25: a repository the manifest names and the record does not list refuses the recovery, and nothing is written" 1 \
+	"$([ "$extra" = 1 ] && [ "$(said 'el10/x86_64 is not listed in')" = 1 ] && none_written && echo 1 || echo 0)"
+
+printf 'fc45 x86_64 new\nel9 x86_64 new\n' > "$WORK/floor-two-new.txt"
+reset_bucket
+held="$(RFLOOR="$WORK/floor-two-new.txt" recover)"
+check "26: a repository the record says is new, with a previous index in the artifact, refuses the recovery, and nothing is written" 1 \
+	"$([ "$held" = 1 ] && [ "$(said 'says it was never published and the artifact holds a previous index for it')" = 1 ] && none_written && echo 1 || echo 0)"
 
 echo "passed $pass, failed $fail"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"

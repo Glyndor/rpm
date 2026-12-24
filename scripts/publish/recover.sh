@@ -15,6 +15,12 @@
 # whatever the bucket holds for it, and the recovery goes on for the others. A channel of nothing but such repositories
 # has nothing to recover and is refused. Any other repository in a state the recovery does not know (foreign or absent
 # while the record says it was published or a kept pair exists) refuses the whole recovery, before a write.
+# Every new pair the manifest names must verify with the archive key before any repository is classified from it: a new
+# pair that does not verify, or whose signature is missing, refuses the whole recovery.
+# The manifest and the record name the same repositories: one the record lists as new or published that the manifest does
+# not name refuses the recovery, and so does one the manifest names that the record does not list.
+# A repository the record says is new refuses the recovery when the artifact holds a previous pair for it: the record says
+# it was never published, so there is nothing to put back.
 # Otherwise the previous pair goes back for every repository that is not already previous, and only after each one
 # is checked: it must not be below the floor of <floor> (config/published.txt by default),
 # and it must verify with the archive key. The bucket is written only with repomd.xml and repomd.xml.asc, nothing is
@@ -106,7 +112,7 @@ for line in "${LINES[@]}"; do
 done
 for i in "${!RELS[@]}"; do
 	rel="${RELS[i]}"
-	matches "$pairs/new/$rel/repomd.xml" "${NEW_SHA[i]}" "${NEW_REV[i]}" && [ -f "$pairs/new/$rel/repomd.xml.asc" ] \
+	matches "$pairs/new/$rel/repomd.xml" "${NEW_SHA[i]}" "${NEW_REV[i]}" \
 		|| refuse "$rel: the new index in $pairs is not the one the manifest names; nothing is written"
 	if [ "${PREV_REV[i]}" != "-" ]; then
 		matches "$pairs/previous/$rel/repomd.xml" "${PREV_SHA[i]}" "${PREV_REV[i]}" && [ -f "$pairs/previous/$rel/repomd.xml.asc" ] \
@@ -123,6 +129,14 @@ for i in "${!RELS[@]}"; do
 	rel="${RELS[i]}"
 	gpgv --keyring "$work/ring.kbx" "$pairs/previous/$rel/repomd.xml.asc" "$pairs/previous/$rel/repomd.xml" > /dev/null 2>&1 \
 		|| refuse "$rel: the kept previous pair does not verify with the key of the repository, so it is not a signed index: the run to recover from kept a half-written state, and an earlier run's artifact is needed; nothing is written"
+done
+
+# The new pairs of the artifact are the ones the dead run was publishing: each must verify with the same key, or the
+# artifact is not the publication's, and nothing is classified from it.
+for i in "${!RELS[@]}"; do
+	rel="${RELS[i]}"
+	gpgv --keyring "$work/ring.kbx" "$pairs/new/$rel/repomd.xml.asc" "$pairs/new/$rel/repomd.xml" > /dev/null 2>&1 \
+		|| refuse "$rel: the new index in the artifact is not signed by the archive key; nothing is written"
 done
 
 # --- the channel, as the bucket holds it now ----------------------------------------------------------
@@ -153,6 +167,15 @@ for i in "${!RELS[@]}"; do
 	esac
 done
 
+# The record and the artifact name the same repositories: one the record lists that the manifest does not name refuses
+# the recovery (one the manifest names and the record does not list is refused above).
+mapfile -t LISTED < <(awk '$1 !~ /^#/ && NF >= 3 && ($3 == "new" || $3 == "published") { print $1 "/" $2 }' "$floor")
+for rel in "${LISTED[@]}"; do
+	found=0
+	for r in "${RELS[@]}"; do [ "$r" = "$rel" ] && found=1; done
+	[ "$found" = 1 ] || refuse "$rel is in $floor and not in the artifact; nothing is written"
+done
+
 STATE=()
 for i in "${!RELS[@]}"; do
 	rel="${RELS[i]}"
@@ -161,6 +184,8 @@ for i in "${!RELS[@]}"; do
 	st="$(classify "$i")"
 	if [ "${PREV_REV[i]}" = "-" ]; then
 		[ "${RECORD[i]}" = new ] || refuse "$rel has no kept previous pair, but the record says it was published; nothing is written"
+	elif [ "${RECORD[i]}" = new ]; then
+		refuse "$rel: $floor says it was never published and the artifact holds a previous index for it; nothing is written"
 	elif [ "$st" = foreign ] || [ "$st" = absent ]; then
 		refuse "$rel in the bucket is neither the pair that was there before nor the one that was being published; another publication or somebody else changed it; nothing is written"
 	fi

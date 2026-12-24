@@ -70,6 +70,10 @@ for name, job in rec["jobs"].items():
         say("no environment: publish in", name)
     if job.get("permissions") != {"contents": "read", "actions": "read"}:
         say("the permissions are not exactly contents: read and actions: read in", name)
+    perms = job.get("permissions", {})
+    if any("check-recovery-run.sh" in st.get("run", "") for st in job["steps"]):
+        if perms.get("contents") != "read" or perms.get("actions") != "read" or "write" in perms.values():
+            say("the job running check-recovery-run.sh does not grant contents: read and actions: read and no write in", name)
     if "timeout-minutes" not in job:
         say("no timeout-minutes in", name)
     for st in job["steps"]:
@@ -120,6 +124,7 @@ plant "a first step that refuses no ref but main" 's = s.replace("[ \"$REF\" = r
 plant "a job without the environment" 's = s.replace("    environment: publish\n", "", 1)' "no environment: publish in recover"
 plant "a write permission on the job" 's = s.replace("      actions: read # the run", "      actions: write # the run", 1)' "the permissions are not exactly contents: read and actions: read"
 plant "the signing key in the workflow" 's = s.replace("        env:\n          AWS_ACCESS_KEY_ID", "        env:\n          K: ${{ secrets.GLYNDOR_RPM_GPG_PRIVATE_KEY }}\n          AWS_ACCESS_KEY_ID", 1)' "names the signing key"
+plant "the job that checks the run without contents: read" 's = s.replace("      contents: read\n      actions: read # the run", "      contents: write\n      actions: read # the run", 1)' "the job running check-recovery-run.sh does not grant contents: read and actions: read and no write"
 plant "a secret that publish.yml does not name" 's = s.replace("GLYNDOR_CF_ZONE_ID", "GLYNDOR_CF_ZONE", 1)' "names the secrets"
 plant "a checkout pinned by a tag" 's = s.replace("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", "actions/checkout@v7", 1)' "not the pin publish.yml gives it"
 plant "a download of another artifact" 's = s.replace("name: ${{ steps.run.outputs.artifact }}", "name: index-pairs", 1)' "does not download the artifact the check step named"

@@ -28,7 +28,11 @@ export ORDER_NOW="$NOW"
 fx_build_tree "$WORK/served" "$FX_T1" "$WORK/v1" > /dev/null 2>&1
 fx_build_tree "$WORK/next" "$FX_T2" "$WORK/v1" > /dev/null 2>&1
 fx_build_tree "$WORK/newer" "$FX_T2" "$WORK/v2" > /dev/null 2>&1
-run() { "$ORDER" "$@" > "$WORK/log" 2>&1; echo $?; }
+# The cases that call run read a record in which every repository is new, the record before the first publication. The real
+# file now holds the revisions served today, which these cases are not about, so they read this copy of the config.
+mkdir -p "$WORK/fresh"; cp "$HERE/config/"* "$WORK/fresh/"
+cp "$HERE/tests/fixtures/rpm/published-all-new.txt" "$WORK/fresh/published.txt"
+run() { "$ORDER" --config "$WORK/fresh" "$@" > "$WORK/log" 2>&1; echo $?; }
 S="file://$WORK/served"
 
 check "a first publication has nothing to compare (nothing served)" 0 "$(run "file://$WORK/nothing" "$WORK/served" "$WORK/archive.asc")"
@@ -37,7 +41,14 @@ check "and says it compared none" 1 "$(grep -c '0 repository(ies) compared' "$WO
 mkdir -p "$WORK/cfg"; cp "$HERE/config/"* "$WORK/cfg/"
 runc() { "$ORDER" --config "$WORK/cfg" "$@" > "$WORK/log" 2>&1; echo $?; }
 check "every repository of the config is declared in published.txt, once" 14 "$(grep -vcE '^[[:space:]]*(#|$)' "$HERE/config/published.txt")"
-check "and the real file declares them all as new, since nothing is published" 14 "$(grep -vE '^#' "$HERE/config/published.txt" | grep -c ' new$')"
+check "the real file lists every repository of distros.txt, once, and no other" \
+	"$(awk -F'\t' '$1 !~ /^#/ && NF >= 3 { n = split($3, a, ","); for (i = 1; i <= n; i++) print $1 " " a[i] }' "$HERE/config/distros.txt" | sort)" \
+	"$(grep -vE '^[[:space:]]*(#|$)' "$HERE/config/published.txt" | cut -d' ' -f1,2 | sort)"
+check "the all-new fixture the other suites read declares every repository of distros.txt as new" \
+	"$(awk -F'\t' '$1 !~ /^#/ && NF >= 3 { n = split($3, a, ","); for (i = 1; i <= n; i++) print $1 " " a[i] " new" }' "$HERE/config/distros.txt" | sort)" \
+	"$(grep -vE '^[[:space:]]*(#|$)' "$HERE/tests/fixtures/rpm/published-all-new.txt" | sort)"
+check "every line of the real file is '<id> <arch> new' or '<id> <arch> published <revision> <sha256>'" 0 \
+	"$(grep -vE '^[[:space:]]*(#|$)' "$HERE/config/published.txt" | grep -cvE '^[a-z0-9][a-z0-9.+_-]* [a-z0-9_]+ (new|published [0-9]+ [0-9a-f]{64})$')"
 # published_of <tree> [id to leave as new]: published.txt as it would be after a publication of that tree
 published_of() {
 	local id arch

@@ -12,6 +12,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 . "$HERE/tests/fixtures/rpm/lib.sh"
 # shellcheck disable=SC1091 # the path is resolved at run time
 . "$HERE/tests/fixtures/rpm/tree.sh"
+# shellcheck disable=SC1091 # the path is resolved at run time
+. "$HERE/tests/fixtures/rpm/root.sh"
 WORK="$(mktemp -d)"
 trap 'fx_stop_agent; rm -rf "$WORK"' EXIT
 pass=0; fail=0
@@ -21,8 +23,7 @@ check() { # <description> <expected> <actual>
 }
 fx_init "$WORK"; fx_archive_key; fx_other_key "$WORK/other.asc"
 SECRET="$(gpg --batch --armor --export-secret-keys)"
-mkdir -p "$WORK/repo"; cp -R "$HERE/scripts" "$HERE/config" "$WORK/repo/"; mkdir "$WORK/repo/keyring"
-cp "$WORK/keyring"/* "$WORK/repo/keyring/"; cp "$WORK/archive.asc" "$WORK/repo/keyring/glyndor-rpm-key.asc"
+fx_root "$WORK/repo"
 fx_static_release "$WORK/src/podup" podup 1.2.3 x86_64,aarch64
 fx_static_release "$WORK/src/epistle-panel" epistle-panel 0.9.1 noarch
 PLAN='podup v1.2.3,epistle-panel v0.9.1'
@@ -52,6 +53,18 @@ check "and says the files were not admitted here" 1 "$(grep -c 'were not admitte
 admitted
 check "an unknown plan product is refused" 1 "$(PRODUCTS='nginx v1.0.0' sign)"
 check "an epoch that is not set is refused" 1 "$(env -u EPOCH GLYNDOR_RPM_GPG_PRIVATE_KEY="$SECRET" bash "$WORK/repo/scripts/publish/sign-tree.sh" "$WORK/adm" "$WORK/t9" > /dev/null 2>&1; echo $?)"
+
+# The record the repository holds now, as it is: every repository is published. Refused by the order check when a server
+# answers nothing; accepted when each repository is served above its recorded revision. The revisions come from that record.
+fx_root "$WORK/real" real
+check "the copy keeps the repository's own record, byte for byte" 0 "$(cmp -s "$WORK/real/config/published.txt" "$HERE/config/published.txt"; echo $?)"
+admitted
+check "under the real record a first publication against an empty server is refused, and the order check says so" "1 1" \
+	"$(GLYNDOR_RPM_GPG_PRIVATE_KEY="$SECRET" bash "$WORK/real/scripts/publish/sign-tree.sh" "$WORK/adm" "$WORK/treeR" > "$WORK/o" 2>&1; echo $?) $(grep -c 'was published and now answers nothing' "$WORK/o")"
+RS=$(($(fx_record_revision) + 60)); RC=$((RS + 60))
+fx_build_tree "$WORK/served-real" "$RS" "$WORK/src" > /dev/null 2>&1
+check "under the real record a server that serves every repository above its recorded revision is accepted" "0 1" \
+	"$(ORDER_NOW=$((RC + 60)) ARCHIVE_URL="file://$WORK/served-real" EPOCH="$RC" GLYNDOR_RPM_GPG_PRIVATE_KEY="$SECRET" bash "$WORK/real/scripts/publish/sign-tree.sh" "$WORK/adm" "$WORK/treeA" > "$WORK/o" 2>&1; echo $?) $(grep -c '14 repository(ies) compared' "$WORK/o")"
 
 echo "passed $pass, failed $fail"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"
