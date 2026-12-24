@@ -103,11 +103,24 @@ tests/publish/tree-digest.test.sh
 	.github/workflows/publish.yml
 	tests/publish/**
 
+tests/publish/select-pairs.test.sh
+	scripts/publish/**
+	.github/workflows/publish.yml
+	tests/publish/**
+
 tests/publish/readback-public.test.sh
 	config/**
 	keyring/**
 	scripts/**
 	tests/fixtures/rpm/**
+	tests/publish/**
+
+tests/publish/prove-served.test.sh
+	config/**
+	keyring/**
+	scripts/**
+	tests/fixtures/rpm/**
+	.github/workflows/publish.yml
 	tests/publish/**
 
 tests/publish/keep-index-pairs.test.sh

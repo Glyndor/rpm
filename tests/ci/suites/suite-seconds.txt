@@ -14,3 +14,5 @@ tests/verify/repo-state.test.sh 46
 tests/verify/check-release-order.test.sh 45
 tests/verify/served-state.test.sh 15
 tests/build/build-repo.test.sh 38
+# measured 2026-12-24: 108 to 153 seconds at first, then 145 to 170 seconds in five container runs after the suite grew to 46 cases; the upper figure is the one written here
+tests/publish/prove-served.test.sh 170
