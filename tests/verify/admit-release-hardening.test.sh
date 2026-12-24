@@ -28,7 +28,7 @@ fx_static_release "$WORK/base" podup 1.2.3 x86_64,aarch64
 P=(podup 1.2.3 1.glyndor.any x86_64)
 variant() { # <release dir> <file the contract expects> <package fields...>
 	local dir="$1" file="$2"; shift 2
-	rm -rf "$WORK/v"; cp -r "$dir" "$WORK/v"; mkdir -p "$WORK/mk"; rm -f "${WORK:?}/mk"/*
+	rm -rf "$WORK/v"; cp -R "$dir" "$WORK/v"; mkdir -p "$WORK/mk"; rm -f "${WORK:?}/mk"/*
 	fx_rpm "$WORK/mk" "$@" || return 1
 	rm -f "$WORK/v/$file" "$WORK/v/$file.sig"; mv "$WORK/mk"/*.rpm "$WORK/v/$file"; fx_sign "$WORK/v/$file"
 }

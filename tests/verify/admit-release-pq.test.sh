@@ -49,7 +49,7 @@ run() { # <keyring dir> <release dir> [python bin dir]: the verdict of the admis
 	PATH="$py_path" "$ADMIT" --keyring "$1" podup v1.2.3 "$2" 2>&1
 }
 keyring() { # <name> [pq key file content]: a copy of the keyring with the required list and key given
-	rm -rf "${WORK:?}/$1"; cp -r "$WORK/keyring" "$WORK/$1"
+	rm -rf "${WORK:?}/$1"; cp -R "$WORK/keyring" "$WORK/$1"
 	[ -z "${2:-}" ] || printf '%s\n' "$2" > "$WORK/$1/glyndor-release-mldsa65.b64"
 	# a key with nobody required is refused (checked below); the cases of this file that hold a key and no list name another product
 	if [ -n "${2:-}" ] && ! grep -qvE '^[[:space:]]*(#|$)' "$WORK/$1/pq-required-products"; then echo epistle >> "$WORK/$1/pq-required-products"; fi
@@ -61,7 +61,7 @@ refused() { # <description> <fragment> <keyring> <release>
 	check "$1: refused" 1 "$rc"
 	check "$1: says why" 1 "$(printf '%s' "$out" | grep -cF -- "$2")"
 }
-copy() { rm -rf "$WORK/r"; cp -r "$1" "$WORK/r"; }
+copy() { rm -rf "$WORK/r"; cp -R "$1" "$WORK/r"; }
 
 # --- the cases that need no ML-DSA library ---------------------------------------------------
 keyring k0

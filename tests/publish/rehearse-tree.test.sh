@@ -19,13 +19,13 @@ check() { # <description> <expected> <actual>
 	else fail=$((fail + 1)); echo "FAIL  $1 (want '$2', got '$3')"; fi
 }
 fx_init "$WORK"; fx_archive_key
-mkdir -p "$WORK/repo"; cp -r "$HERE/scripts" "$HERE/config" "$WORK/repo/"; mkdir "$WORK/repo/keyring"
+mkdir -p "$WORK/repo"; cp -R "$HERE/scripts" "$HERE/config" "$WORK/repo/"; mkdir "$WORK/repo/keyring"
 cp "$WORK/keyring"/* "$WORK/repo/keyring/"; cp "$WORK/archive.asc" "$WORK/repo/keyring/glyndor-rpm-key.asc"
 fx_static_release "$WORK/src/podup" podup 1.2.3 x86_64,aarch64
 fx_static_release "$WORK/src/epistle-panel" epistle-panel 0.9.1 noarch
 PLAN='podup v1.2.3,epistle-panel v0.9.1'
 export ORDER_NOW=$((FX_T2 + 60)) ARCHIVE_URL="file://$WORK/nothing" EPOCH="$FX_T1" PRODUCTS="$PLAN"
-admitted() { rm -rf "$WORK/adm" "$WORK/adm.sha256"; cp -r "$WORK/src" "$WORK/adm"; bash "$WORK/repo/scripts/publish/readmit-products.sh" "$WORK/adm" > /dev/null 2>&1; }
+admitted() { rm -rf "$WORK/adm" "$WORK/adm.sha256"; cp -R "$WORK/src" "$WORK/adm"; bash "$WORK/repo/scripts/publish/readmit-products.sh" "$WORK/adm" > /dev/null 2>&1; }
 # --- the rehearsal --------------------------------------------------------------------------------
 reh() { rm -rf "$WORK/rtree"; env "$@" bash "$WORK/repo/scripts/publish/rehearse-tree.sh" "$WORK/adm" "$WORK/rtree" > "$WORK/o" 2>&1; echo $?; }
 admitted

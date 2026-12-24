@@ -21,13 +21,13 @@ check() { # <description> <expected> <actual>
 }
 fx_init "$WORK"; fx_archive_key; fx_other_key "$WORK/other.asc"
 SECRET="$(gpg --batch --armor --export-secret-keys)"
-mkdir -p "$WORK/repo"; cp -r "$HERE/scripts" "$HERE/config" "$WORK/repo/"; mkdir "$WORK/repo/keyring"
+mkdir -p "$WORK/repo"; cp -R "$HERE/scripts" "$HERE/config" "$WORK/repo/"; mkdir "$WORK/repo/keyring"
 cp "$WORK/keyring"/* "$WORK/repo/keyring/"; cp "$WORK/archive.asc" "$WORK/repo/keyring/glyndor-rpm-key.asc"
 fx_static_release "$WORK/src/podup" podup 1.2.3 x86_64,aarch64
 fx_static_release "$WORK/src/epistle-panel" epistle-panel 0.9.1 noarch
 PLAN='podup v1.2.3,epistle-panel v0.9.1'
 export ORDER_NOW=$((FX_T2 + 60)) ARCHIVE_URL="file://$WORK/nothing" EPOCH="$FX_T1" PRODUCTS="$PLAN"
-admitted() { rm -rf "$WORK/adm" "$WORK/adm.sha256"; cp -r "$WORK/src" "$WORK/adm"; bash "$WORK/repo/scripts/publish/readmit-products.sh" "$WORK/adm" > /dev/null 2>&1; }
+admitted() { rm -rf "$WORK/adm" "$WORK/adm.sha256"; cp -R "$WORK/src" "$WORK/adm"; bash "$WORK/repo/scripts/publish/readmit-products.sh" "$WORK/adm" > /dev/null 2>&1; }
 sign() { rm -rf "$WORK/tree"; env GLYNDOR_RPM_GPG_PRIVATE_KEY="${1-$SECRET}" bash "$WORK/repo/scripts/publish/sign-tree.sh" "$WORK/adm" "$WORK/tree" > "$WORK/o" 2>&1; echo $?; }
 
 admitted

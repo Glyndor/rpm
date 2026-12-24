@@ -59,7 +59,7 @@ GNUPGHOME="$WORK/g2" gpg --batch --pinentry-mode loopback --passphrase '' --fake
 GNUPGHOME="$WORK/g2" gpg --batch --armor --export > "$WORK/other.asc"
 refuse "the secret key is not the one the public file holds" "is not the one the public key file holds" "$WORK/other.asc" "$WORK/d"
 GNUPGHOME="$WORK/g2" fx_stop_agent
-cp -r "$WORK/gnupg" "$WORK/g3"; chmod 700 "$WORK/g3"
+cp -R "$WORK/gnupg" "$WORK/g3"; chmod 700 "$WORK/g3"
 GNUPGHOME="$WORK/g3" gpg --batch --pinentry-mode loopback --passphrase '' --faked-system-time "$FX_T0!" \
 	--quick-gen-key 'Second <s@example.invalid>' ed25519 sign never > /dev/null 2>&1
 o="$(GNUPGHOME="$WORK/g3" "$SIGN" "$WORK/archive.asc" "$WORK/d" 2>&1)"; rc=$?

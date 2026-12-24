@@ -26,7 +26,7 @@ refused() { # <description> <product> <tag> <dir> <fragment of the message>
 	check "$1: refused" 1 "$rc"
 	check "$1: says why" 1 "$(printf '%s' "$out" | grep -cF -- "$5")"
 }
-copy() { rm -rf "$WORK/r"; cp -r "$1" "$WORK/r"; } # a fresh copy of a release to damage
+copy() { rm -rf "$WORK/r"; cp -R "$1" "$WORK/r"; } # a fresh copy of a release to damage
 
 fx_static_release "$WORK/base" podup 1.2.3 x86_64,aarch64
 base_x="podup-1.2.3-1.glyndor.any.x86_64.rpm"
@@ -137,7 +137,7 @@ out="$("$ADMIT" --nonsense podup v1.2.3 "$WORK/base" 2>&1)"; check "an unknown o
 
 # --- the list of products that need the second signature fails closed ----------------------------------
 for kind in missing directory link entry; do
-	rm -rf "$WORK/kp"; cp -r "$WORK/keyring" "$WORK/kp"
+	rm -rf "$WORK/kp"; cp -R "$WORK/keyring" "$WORK/kp"
 	case "$kind" in
 		missing) rm "$WORK/kp/pq-required-products" ;;
 		directory) rm "$WORK/kp/pq-required-products"; mkdir "$WORK/kp/pq-required-products" ;;
@@ -311,7 +311,7 @@ fixture_config "$WORK/cfgleap" leap161 podman
 
 changed() { # <description> <fragment> [fx_rpm key=value ...]: one package of the set rebuilt and signed again
 	local d="$1" frag="$2" out rc=0; shift 2
-	rm -rf "$WORK/r"; cp -r "$WORK/leap" "$WORK/r"
+	rm -rf "$WORK/r"; cp -R "$WORK/leap" "$WORK/r"
 	core_rpm "$WORK/r" leap161 aarch64 "$@"
 	out="$(admit_with "$WORK/cfgleap" "$WORK/r")" || rc=$?
 	check "$d: refused" 1 "$rc"

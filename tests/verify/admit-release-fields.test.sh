@@ -32,7 +32,7 @@ fx_podman_release "$WORK/podman" 6.2.0 12
 # replaces that file by a package whose header says something else, and signs it again.
 variant() {
 	local dir="$1" file="$2"; shift 2
-	rm -rf "$WORK/v"; cp -r "$dir" "$WORK/v"; mkdir -p "$WORK/mk"; rm -f "${WORK:?}/mk"/*
+	rm -rf "$WORK/v"; cp -R "$dir" "$WORK/v"; mkdir -p "$WORK/mk"; rm -f "${WORK:?}/mk"/*
 	fx_rpm "$WORK/mk" "$@" || return 1
 	rm -f "$WORK/v/$file" "$WORK/v/$file.sig"
 	mv "$WORK/mk"/*.rpm "$WORK/v/$file"; fx_sign "$WORK/v/$file"

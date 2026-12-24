@@ -21,7 +21,7 @@ R="podup-1.2.3-1.glyndor.any"
 fx_static_release "$WORK/src" podup 1.2.3 x86_64,aarch64
 # the committed release key is the one `admit-release.sh` reads; the stand-in signs for it only in the
 # keyring the tests give, so the scripts are run with a copy of the repository whose key is the test's
-mkdir -p "$WORK/repo"; cp -r "$HERE/scripts" "$HERE/config" "$WORK/repo/"; mkdir "$WORK/repo/keyring"
+mkdir -p "$WORK/repo"; cp -R "$HERE/scripts" "$HERE/config" "$WORK/repo/"; mkdir "$WORK/repo/keyring"
 cp "$WORK/keyring"/* "$WORK/repo/keyring/"
 mkdir "$WORK/bin"; cp "$HERE/tests/fixtures/rpm/fake-gh.sh" "$WORK/bin/gh"
 export PATH="$WORK/bin:$PATH" FAKE_GH_LOG="$WORK/log" FAKE_GH_SRC="$WORK/src" FAKE_GH_VIEW="$WORK/view.json" FAKE_GH_SHA=0123456789abcdef0123456789abcdef01234567

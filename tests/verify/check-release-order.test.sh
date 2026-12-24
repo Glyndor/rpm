@@ -49,7 +49,7 @@ published_of() {
 published_of "$WORK/served" > "$WORK/cfg/published.txt"
 check "a repository declared published that answers nothing is refused" 1 "$(runc "file://$WORK/nothing" "$WORK/served" "$WORK/archive.asc")"
 check "and says it is the repository disappearing" 1 "$(grep -c 'was published and now answers nothing' "$WORK/log")"
-rm -rf "${WORK:?}/partial"; cp -r "$WORK/served" "$WORK/partial"; rm -rf "$WORK/partial/el10"
+rm -rf "${WORK:?}/partial"; cp -R "$WORK/served" "$WORK/partial"; rm -rf "$WORK/partial/el10"
 check "some repositories served and the rest answering 404 without being declared new is refused" 1 "$(runc "file://$WORK/partial" "$WORK/next" "$WORK/archive.asc")"
 { published_of "$WORK/served" | grep -v '^el10 '; printf 'el10 x86_64 new\nel10 aarch64 new\n'; } > "$WORK/cfg/published.txt"
 check "the same, with the missing ones declared new, is accepted" 0 "$(runc "file://$WORK/partial" "$WORK/next" "$WORK/archive.asc")"
@@ -103,7 +103,7 @@ check "the tree that is already served is refused (same revision)" 1 "$(run "$S"
 check "an older version is refused" 1 "$(run "file://$WORK/newer" "$WORK/next" "$WORK/archive.asc")"
 check "and the package is named" 1 "$(grep -c 'podup.noarch would go from' "$WORK/log" | sed 's/^[1-9][0-9]*$/1/')"
 
-rm -rf "${WORK:?}/part"; cp -r "$WORK/next" "$WORK/part"; rm -rf "$WORK/part/el9/aarch64"
+rm -rf "${WORK:?}/part"; cp -R "$WORK/next" "$WORK/part"; rm -rf "$WORK/part/el9/aarch64"
 check "an id and architecture that would disappear is refused" 1 "$(run "$S" "$WORK/part" "$WORK/archive.asc")"
 check "and named" 1 "$(grep -c 'el9/aarch64 is served and the new tree has none' "$WORK/log")"
 mkdir -p "$WORK/v3/p"; fx_rpm "$WORK/v3/p" other 1.0.0 1.glyndor.any noarch
@@ -113,12 +113,12 @@ printf 'podup\n' > "$WORK/retired.txt"
 check "unless it was retired on purpose" 0 "$(run "$S" "$WORK/swap" "$WORK/archive.asc" "$WORK/retired.txt")"
 
 # the served state itself cannot be read: an error, never a first publication
-rm -rf "${WORK:?}/bad"; cp -r "$WORK/served" "$WORK/bad"; rm "$WORK/bad/fc45/x86_64/repodata/repomd.xml.asc"
+rm -rf "${WORK:?}/bad"; cp -R "$WORK/served" "$WORK/bad"; rm "$WORK/bad/fc45/x86_64/repodata/repomd.xml.asc"
 check "a served repository with no signature stops the run" 1 "$(run "file://$WORK/bad" "$WORK/next" "$WORK/archive.asc")"
 check "and says it cannot be verified" 1 "$(grep -c 'cannot be read or verified' "$WORK/log")"
 
 # a revision from the future would block every later publication
-rm -rf "${WORK:?}/future"; cp -r "$WORK/served" "$WORK/future"
+rm -rf "${WORK:?}/future"; cp -R "$WORK/served" "$WORK/future"
 # a repomd.xml signed at a good time that claims a revision a day from now
 FUT="$WORK/future/fc45/x86_64"
 createrepo_c --quiet --revision "$((NOW + 86400))" --set-timestamp-to-revision --compress-type gz --general-compress-type gz \

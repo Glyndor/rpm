@@ -27,7 +27,7 @@ check "it says what it read" 1 "$(printf '%s' "$out" | grep -c 'verified 14 repo
 
 bad() { # <description> <fragment> <mutation command run inside a copy of the tree>
 	local d="$1" frag="$2" o rc=0
-	rm -rf "${WORK:?}/t"; cp -r "$WORK/good" "$WORK/t"
+	rm -rf "${WORK:?}/t"; cp -R "$WORK/good" "$WORK/t"
 	( cd "$WORK/t" && eval "$3" ) > /dev/null 2>&1
 	o="$("$VERIFY" "$WORK/t" "$WORK/archive.asc" 2>&1)" || rc=$?
 	check "$d: refused" 1 "$rc"

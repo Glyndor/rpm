@@ -46,7 +46,7 @@ check "a repository that is not there reads as nothing served (10)" 10 "$?"
 
 fail_case() { # <description> <fragment> <mutation> ; the tree is a mutated copy
 	local d="$1" frag="$2" o rc=0
-	rm -rf "${WORK:?}/t"; cp -r "$WORK/tree" "$WORK/t"; ( cd "$WORK/t" && eval "$3" ) > /dev/null 2>&1
+	rm -rf "${WORK:?}/t"; cp -R "$WORK/tree" "$WORK/t"; ( cd "$WORK/t" && eval "$3" ) > /dev/null 2>&1
 	rm -rf "$WORK/out"; mkdir "$WORK/out"
 	o="$("$SERVED" "file://$WORK/t" fc45 x86_64 "$WORK/out" "$WORK/archive.asc" 2>&1)" || rc=$?
 	check "$d: a failure, not 'nothing served'" 1 "$([ "$rc" -ne 0 ] && [ "$rc" -ne 10 ] && echo 1 || echo 0)"
@@ -70,7 +70,7 @@ o="$(served "file://$WORK/tree" fc45 x86_64 "$WORK/out" "$WORK/none.asc")"; chec
 o="$(served "file://$WORK/tree" fc45)"; check "too few arguments are refused" 1 "$?"
 
 # over HTTP: a 404 is nothing served, and a server error is not
-mkdir -p "$WORK/www"; cp -r "$WORK/tree" "$WORK/www/ok"
+mkdir -p "$WORK/www"; cp -R "$WORK/tree" "$WORK/www/ok"
 ( cd "$WORK/www" && exec python3 -m http.server 18431 --bind 127.0.0.1 > /dev/null 2>&1 ) &
 SERVER_PID=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do curl --silent --max-time 2 --connect-timeout 2 -o /dev/null http://127.0.0.1:18431/ && break; sleep 1; done
