@@ -17,6 +17,7 @@ name: Publish rpm repository
 #             with the archive key in the one step that builds. No bucket credentials.
 #   publish   environment publish, contents: read. Verifies the tree it downloads, then uploads it with
 #             the bucket credentials and purges the cache. No archive key.
+#   prove     contents: read. A placeholder until the proof of the channel joins it: it proves nothing yet and succeeds.
 # Every job that names a secret declares the environment `publish` (deployment policy: main only) and
 # opens with a step that refuses any event or ref but the allowed ones; a test holds both.
 
@@ -297,3 +298,17 @@ jobs:
         run: bash scripts/publish/purge-cache.sh "$ARCHIVE_URL" "$RUNNER_TEMP/tree" 120
       - name: Read the indexes back through the public address
         run: bash scripts/publish/readback-public.sh "$ARCHIVE_URL" "$RUNNER_TEMP/tree" keyring/glyndor-rpm-key.asc
+
+  # A placeholder until the proof of the channel joins this job. It carries no `if:` and no `needs:` on purpose: the lint
+  # that refuses switchable jobs reads their forms from the base commit (switch-rule-forms.json), so the conditions come
+  # with the change that follows, once the base lists them.
+  prove:
+    name: Prove what the channel serves
+    runs-on: ubuntu-26.04
+    # Bound: one notice, which takes seconds.
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Placeholder until the proof joins this job
+        run: echo "::notice::the proof of what the channel serves joins this job in the next change; it proves nothing yet"
