@@ -1,0 +1,19 @@
+# The record before the first publication: every repository of config/distros.txt is new. The fixture roots of the
+# publication suites (tests/fixtures/rpm/root.sh) and check-release-order.test.sh read this file instead of
+# config/published.txt, which holds the revisions served today and would refuse a simulated first publication.
+#
+# id <SPACE> arch <SPACE> new
+fc45 x86_64 new
+fc45 aarch64 new
+fc44 x86_64 new
+fc44 aarch64 new
+el9 x86_64 new
+el9 aarch64 new
+el10 x86_64 new
+el10 aarch64 new
+amzn2023 x86_64 new
+amzn2023 aarch64 new
+leap16.1 x86_64 new
+leap16.1 aarch64 new
+tumbleweed x86_64 new
+tumbleweed aarch64 new

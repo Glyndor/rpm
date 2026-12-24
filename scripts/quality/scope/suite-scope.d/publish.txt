@@ -109,3 +109,23 @@ tests/publish/readback-public.test.sh
 	scripts/**
 	tests/fixtures/rpm/**
 	tests/publish/**
+
+tests/publish/keep-index-pairs.test.sh
+	scripts/**
+	.github/workflows/**
+	tests/fixtures/rpm/**
+
+tests/publish/recover.test.sh
+	config/**
+	scripts/**
+	.github/workflows/**
+	tests/fixtures/rpm/**
+	scripts/verify/published-record.sh
+
+tests/publish/check-recovery-run.test.sh
+	scripts/**
+	.github/workflows/**
+
+tests/publish/bucket-revision.test.sh
+	scripts/**
+	.github/workflows/**

@@ -10,17 +10,17 @@
 # A published line records the last revision known to have been served, so what is served may not be older than it
 # (a signed repository of the past put back) and at that very revision it is that very file. The pull request that follows
 # a publication raises it.
-fc45 x86_64 new
-fc45 aarch64 new
-fc44 x86_64 new
-fc44 aarch64 new
-el9 x86_64 new
-el9 aarch64 new
-el10 x86_64 new
-el10 aarch64 new
-amzn2023 x86_64 new
-amzn2023 aarch64 new
-leap16.1 x86_64 new
-leap16.1 aarch64 new
-tumbleweed x86_64 new
-tumbleweed aarch64 new
+fc45 x86_64 published 1798121663 7a7f27584d7010e9d23d4fc0a95192a44efef80b2357b1e4007e387208863882
+fc45 aarch64 published 1798121663 934bdfb4b085c05e22c58656bd9b1cf84acd4823f294a887b51ad5c3b8b7feaf
+fc44 x86_64 published 1798121663 e0c63dd8e60528b2969861bd548f73650e8a11b5226619fcf324f95890beeef3
+fc44 aarch64 published 1798121663 da74a39289757b5943d244b986948c44e1f9687e15d55027582c944ad7983b2f
+el9 x86_64 published 1798121663 5fbdef12c5849a316e411eba4597296db35f8baebe308c54797d5f58187c7b3a
+el9 aarch64 published 1798121663 005099f9449e71fba7e63003c0548066aad6b59f4b9855850e1fec056abf5017
+el10 x86_64 published 1798121663 28cb1127489f37618c63695c606efe0e5e5d55d9f7571c6405a7debdb9a4322b
+el10 aarch64 published 1798121663 9974b1ad717d4c78d1f9b2e5508582100faf607ffe4c974f502b693e7dad3797
+amzn2023 x86_64 published 1798121663 d5073ef0f257b4e9b388a3c613e0a6f0520c5c071ab1f1619de2c5e6441d5d20
+amzn2023 aarch64 published 1798121663 cf1513bc90be2e617c7572ea0cd82c74ccb1e2d0de54c7702307bfad6d022cc3
+leap16.1 x86_64 published 1798121663 cc5b372773cae9ea9b4e3494ef5b6d04fda2c65e3ee4c2e10ed0277728698b7b
+leap16.1 aarch64 published 1798121663 082339d7f47ebb1219bf639bbe57f7762390642071199adb5729dd86c07e7e42
+tumbleweed x86_64 published 1798121663 4b8baf59e1fab261ada355b7f0b54c0b18af46fd62502bb92d4ff41c9cfabb0c
+tumbleweed aarch64 published 1798121663 c70272f2034aeb8c68aeb6b3179d163faa631a89b99d6396b6527dc04c85bdc8

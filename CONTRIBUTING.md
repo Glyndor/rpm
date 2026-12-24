@@ -11,8 +11,8 @@ welcome; unsolicited pull requests are not accepted.
 
 The RPM package repository for Glyndor's products, to be served at
 **rpm.glyndor.net**. It carries no product source. The packages are built and signed in
-each product's own repository, and nothing is published from here yet; what it
-holds today is its CI and the public key the repository will be signed with.
+each product's own repository. The channel is published: `config/published.txt` holds the last
+revision each repository was served at, and the pull request that follows a publication raises it.
 
 ## Branch flow
 

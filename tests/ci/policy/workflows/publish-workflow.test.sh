@@ -126,12 +126,36 @@ if not (at("The plan is still") < at("The artifact is") < at("Read the tree agai
     say("the checks of the publishing job are not before the upload, in order")
 if wf["jobs"]["publish"]["needs"] != ["plan", "sign"] or wf["jobs"]["sign"]["needs"] != ["plan", "admit"]:
     say("the order plan, admit, sign, publish is not the needs of the jobs")
+# the index pairs are kept as an artifact before the upload, and the upload is given that artifact
+psteps = wf["jobs"]["publish"]["steps"]
+def at_step(pred):
+    return next((i for i, st in enumerate(psteps) if pred(st)), 99)
+def step_at(i):
+    return psteps[i] if i < len(psteps) else {}
+keep_i = at_step(lambda st: "keep-index-pairs.sh" in st.get("run", ""))
+sync_i = at_step(lambda st: "sync-tree.sh" in st.get("run", ""))
+art_i = at_step(lambda st: st.get("uses", "").startswith("actions/upload-artifact") and st.get("with", {}).get("name") == "index-pairs-${{ github.run_attempt }}")
+up_i = at_step(lambda st: st.get("name") == "Upload to R2")
+if not keep_i < sync_i:
+    say("does not run scripts/publish/keep-index-pairs.sh before sync-tree.sh in", "publish")
+if not re.search(r'sync-tree\.sh[^\n]*--previous "\$RUNNER_TEMP/index-pairs"', step_at(sync_i).get("run", "")):
+    say('does not pass --previous "$RUNNER_TEMP/index-pairs" to sync-tree.sh in', "publish")
+if art_i == 99:
+    say("does not upload the index pairs as the artifact index-pairs-${{ github.run_attempt }} in", "publish")
+else:
+    if not re.fullmatch(r"actions/upload-artifact@[0-9a-f]{40}", step_at(art_i).get("uses", "")):
+        say("uploads the index pairs with an action not pinned by SHA in", "publish")
+    if step_at(art_i).get("with", {}).get("retention-days") != 14:
+        say("keeps the index pairs for other than 14 days in", "publish")
+    if not art_i < up_i:
+        say("uploads the index pairs after the upload in", "publish")
 print("\n".join(out))
 PY
 }
 
 # --- every rule shown red on a planted copy first -----------------------------------------------------
 plant() { # <description> <python edit of the text s> <fragment of the expected finding>
+	rm -f "$WORK/planted.yml"
 	python3 -I - "$WF" "$WORK/planted.yml" "$2" <<'PY'
 import sys
 s = open(sys.argv[1]).read()
@@ -166,6 +190,13 @@ plant "an expression in a shell program" 's = s.replace("run: bash scripts/publi
 plant "pip in a job" 's = s.replace("          sudo apt-get install -y -qq rpm\n      - name: The artifact is the tree", "          sudo apt-get install -y -qq rpm\n          pip install something\n      - name: The artifact is the tree")' "runs python -m or pip"
 plant "the publish job without the plan's mode condition" 's = s.replace("    if: ${{ needs.plan.outputs.mode == \x27publish\x27 }}\n    runs-on: ubuntu-26.04\n    environment: publish\n    # Bound, not yet measured: an upload", "    runs-on: ubuntu-26.04\n    environment: publish\n    # Bound, not yet measured: an upload")' "not conditioned on the publish mode"
 plant "the archive key in the uploading job" 's = s.replace("          CF_TOKEN: ${{ secrets.GLYNDOR_CF_PURGE_TOKEN }}", "          CF_TOKEN: ${{ secrets.GLYNDOR_CF_PURGE_TOKEN }}\n          K: ${{ secrets.GLYNDOR_RPM_GPG_PRIVATE_KEY }}")' "the job that uploads holds the archive key"
+plant "the index pairs kept after the upload" 'a = s.index("      - name: Keep the index pairs"); b = s.index("      - name: Upload to R2"); block = s[a:b]; s = s[:a] + s[b:]; c = s.index("      - name: Purge the Cloudflare cache"); s = s[:c] + block + s[c:]' "does not run scripts/publish/keep-index-pairs.sh before sync-tree.sh"
+plant "the index pairs artifact uploaded after the upload" 'a = s.index("      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          # One artifact"); b = s.index("      - name: Upload to R2"); block = s[a:b]; s = s[:a] + s[b:]; c = s.index("      - name: Purge the Cloudflare cache"); s = s[:c] + block + s[c:]' "uploads the index pairs after the upload"
+plant "the upload without the previous pairs" 's = s.replace(" --previous \"$RUNNER_TEMP/index-pairs\"", "")' "does not pass --previous"
+plant "the index pairs artifact under another name" 's = s.replace("name: index-pairs-${{ github.run_attempt }}", "name: pairs-${{ github.run_attempt }}")' "does not upload the index pairs as the artifact index-pairs"
+plant "the index pairs artifact without its attempt" 's = s.replace("name: index-pairs-${{ github.run_attempt }}", "name: index-pairs")' "does not upload the index pairs as the artifact index-pairs"
+plant "the index pairs artifact with an action not pinned by SHA" 's = s.replace("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          # One artifact per attempt", "actions/upload-artifact@v7\n        with:\n          # One artifact per attempt")' "uploads the index pairs with an action not pinned by SHA"
+plant "the index pairs kept for another time" 's = s.replace("retention-days: 14", "retention-days: 7", 1)' "keeps the index pairs for other than 14 days"
 
 # --- the real workflow ------------------------------------------------------------------------------
 found="$(audit "$WF")"

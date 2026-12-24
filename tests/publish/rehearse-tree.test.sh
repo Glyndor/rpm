@@ -11,6 +11,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 . "$HERE/tests/fixtures/rpm/lib.sh"
 # shellcheck disable=SC1091 # the path is resolved at run time
 . "$HERE/tests/fixtures/rpm/tree.sh"
+# shellcheck disable=SC1091 # the path is resolved at run time
+. "$HERE/tests/fixtures/rpm/root.sh"
 WORK="$(mktemp -d)"
 trap 'fx_stop_agent; rm -rf "$WORK"' EXIT
 pass=0; fail=0
@@ -19,8 +21,7 @@ check() { # <description> <expected> <actual>
 	else fail=$((fail + 1)); echo "FAIL  $1 (want '$2', got '$3')"; fi
 }
 fx_init "$WORK"; fx_archive_key
-mkdir -p "$WORK/repo"; cp -R "$HERE/scripts" "$HERE/config" "$WORK/repo/"; mkdir "$WORK/repo/keyring"
-cp "$WORK/keyring"/* "$WORK/repo/keyring/"; cp "$WORK/archive.asc" "$WORK/repo/keyring/glyndor-rpm-key.asc"
+fx_root "$WORK/repo"
 fx_static_release "$WORK/src/podup" podup 1.2.3 x86_64,aarch64
 fx_static_release "$WORK/src/epistle-panel" epistle-panel 0.9.1 noarch
 PLAN='podup v1.2.3,epistle-panel v0.9.1'
@@ -49,6 +50,18 @@ check "the throwaway key signed it, not the committed one" 1 "$(gpg --batch --sh
 check "the rehearsal refuses an environment that holds the archive key" 1 "$(reh PRODUCTS="$PLAN" GLYNDOR_RPM_GPG_PRIVATE_KEY=x)"
 check "and says it reads no secret" 1 "$(grep -c 'reads no secret' "$WORK/o")"
 check "a rehearsal with no plan is refused" 1 "$(reh PRODUCTS=)"
+
+# The record the repository holds now, as it is: every repository is published, so a server that answers nothing is refused
+# by the order check. There is no accepted case under this record here, and that is by design: the rehearsal signs every
+# package with its own key, glyndor-release included, so any served tree holds other bytes of the same packages and is
+# refused. Accepting a server above its recorded revision needs a served tree signed with the throwaway key, which only
+# the rehearsal makes; assemble-tree.test.sh and sign-tree.test.sh pin that acceptance with the served key.
+fx_root "$WORK/real" real
+check "the copy keeps the repository's own record, byte for byte" 0 "$(cmp -s "$WORK/real/config/published.txt" "$HERE/config/published.txt"; echo $?)"
+admitted
+EPOCH="$(date +%s)"; ORDER_NOW="$((EPOCH + 30))"; export EPOCH ORDER_NOW
+check "under the real record a first publication against an empty server is refused, and the order check says so" "1 1" \
+	"$(bash "$WORK/real/scripts/publish/rehearse-tree.sh" "$WORK/adm" "$WORK/rtreeR" > "$WORK/o" 2>&1; echo $?) $(grep -c 'was published and now answers nothing' "$WORK/o")"
 
 echo "passed $pass, failed $fail"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"

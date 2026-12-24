@@ -10,6 +10,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 . "$HERE/tests/fixtures/rpm/lib.sh"
 # shellcheck disable=SC1091 # the path is resolved at run time
 . "$HERE/tests/fixtures/rpm/tree.sh"
+# shellcheck disable=SC1091 # the path is resolved at run time
+. "$HERE/tests/fixtures/rpm/root.sh"
 ASM="$HERE/scripts/build/assemble-tree.sh"
 WORK="$(mktemp -d)"
 trap 'fx_stop_agent; rm -rf "$WORK"' EXIT
@@ -19,6 +21,8 @@ check() { # <description> <expected> <actual>
 	else fail=$((fail + 1)); echo "FAIL  $1 (want '$2', got '$3')"; fi
 }
 fx_init "$WORK"; fx_archive_key
+# the chain runs from a copy whose record is the all-new fixture: a first publication against an empty server is the case here
+fx_root "$WORK/root"; ASM="$WORK/root/scripts/build/assemble-tree.sh"
 fx_static_release "$WORK/rel/podup" podup 1.2.3 x86_64,aarch64
 fx_static_release "$WORK/rel/epistle-panel" epistle-panel 0.9.1 noarch
 fx_podman_release "$WORK/rel/podman" 6.2.0 12
@@ -62,7 +66,7 @@ check "an unknown option is refused" 1 "$("$ASM" --bogus a b c d > /dev/null 2>&
 check "the real key file is the default" 1 "$(grep -cF "PUB=\"\$HERE/keyring/glyndor-rpm-key.asc\"" "$ASM")"
 
 # what is admitted is what is signed: a package swapped in the downloaded folder after the admission does not reach the tree
-mkdir -p "$WORK/repo2"; cp -R "$HERE/scripts" "$HERE/config" "$HERE/keyring" "$WORK/repo2/"
+fx_root "$WORK/repo2"
 mv "$WORK/repo2/scripts/verify/admit-release.sh" "$WORK/repo2/scripts/verify/admit-real.sh"
 cat > "$WORK/repo2/scripts/verify/admit-release.sh" <<'SH'
 #!/usr/bin/env bash
@@ -78,6 +82,18 @@ FX_ORIG_ROOT="$WORK/relswap" FX_EVIL="$WORK/evil" ARCHIVE_URL="file://$WORK/noth
 check "a run in which the downloaded folder is swapped after the admission still ends well" 0 "$?"
 check "the folder was swapped, as the test meant" 1 "$(rpm -qlp "$WORK/relswap/podup/podup-1.2.3-1.glyndor.any.x86_64.rpm" 2> /dev/null | grep -c '/usr/bin/evil')"
 check "and the tree holds the package that was admitted, not the swapped one" 0 "$(rpm -qlp "$WORK/tswap/fc45/x86_64/Packages/podup-1.2.3-1.glyndor.any.x86_64.rpm" 2> /dev/null | grep -c '/usr/bin/evil')"
+
+# The record the repository holds now, as it is: every repository is published. A server that answers nothing is refused,
+# by the order check, and a server that serves each repository above its recorded revision is accepted. The revisions
+# come from that record when the case runs, so nothing here pins them.
+fx_root "$WORK/real" real
+check "the copy keeps the repository's own record, byte for byte" 0 "$(cmp -s "$WORK/real/config/published.txt" "$HERE/config/published.txt"; echo $?)"
+check "under the real record a first publication against an empty server is refused, and the order check says so" "1 1" \
+	"$(ARCHIVE_URL="file://$WORK/nothing" "$WORK/real/scripts/build/assemble-tree.sh" --key "$WORK/archive.asc" --keyring "$WORK/keyring" "$WORK/rel" "$WORK/plan" "$WORK/t13" "$FX_T1" > "$WORK/out13" 2>&1; echo $?) $(grep -c 'was published and now answers nothing' "$WORK/out13")"
+RS=$(($(fx_record_revision) + 60)); RC=$((RS + 60))
+fx_build_tree "$WORK/served-real" "$RS" "$WORK/rel" > /dev/null 2>&1
+check "under the real record a server that serves every repository above its recorded revision is accepted" "0 1" \
+	"$(ORDER_NOW=$((RC + 60)) ARCHIVE_URL="file://$WORK/served-real" "$WORK/real/scripts/build/assemble-tree.sh" --key "$WORK/archive.asc" --served-key "$WORK/archive.asc" --keyring "$WORK/keyring" "$WORK/rel" "$WORK/plan" "$WORK/t14" "$RC" > "$WORK/out14" 2>&1; echo $?) $(grep -c '14 repository(ies) compared' "$WORK/out14")"
 
 echo "passed $pass, failed $fail"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"

@@ -213,6 +213,7 @@ jobs:
         ./tests/ci/policy/workflows/persist-credentials.test.sh
         ./tests/ci/policy/workflows/publish-workflow.test.sh
         ./tests/ci/policy/workflows/pull-request-runs-are-superseded.test.sh
+        ./tests/ci/policy/workflows/recovery-workflow.test.sh
         ./tests/ci/policy/workflows/required-check-names.test.sh
         ./tests/ci/policy/workflows/scheduled-workflows-are-watched.test.sh
         ./tests/ci/policy/workflows/workflow-files.test.sh
@@ -236,14 +237,18 @@ jobs:
         ./tests/monitoring/key-expiry.test.sh
         ./tests/monitoring/retry-scheduled.test.sh
         ./tests/publish/admit-products.test.sh
+        ./tests/publish/bucket-revision.test.sh
         ./tests/publish/check-plan-age.test.sh
+        ./tests/publish/check-recovery-run.test.sh
         ./tests/publish/check-static-files.test.sh
+        ./tests/publish/keep-index-pairs.test.sh
         ./tests/publish/parse-plan.test.sh
         ./tests/publish/plan-products-releases.test.sh
         ./tests/publish/plan-products.test.sh
         ./tests/publish/purge-cache.test.sh
         ./tests/publish/readback-public.test.sh
         ./tests/publish/readmit-products.test.sh
+        ./tests/publish/recover.test.sh
         ./tests/publish/rehearse-tree.test.sh
         ./tests/publish/sign-tree.test.sh
         ./tests/publish/sync-tree-keeps.test.sh
@@ -280,6 +285,7 @@ jobs:
         ./tests/verify/check-floor-monotonic.test.sh
         ./tests/verify/fetch-release.test.sh
         ./tests/verify/lib-evr.test.sh
+        ./tests/verify/published-record.test.sh
         ./tests/verify/verify-release-sig.test.sh
       apt-packages: shellcheck python3-yaml rpm createrepo-c python3-cryptography python3-venv
 

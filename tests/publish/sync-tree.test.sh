@@ -45,6 +45,7 @@ check "every package and every checksum-named file goes up before any repomd.xml
 check "each signature goes up right before its repomd.xml" 14 "$(puts | grep -A1 'repomd.xml.asc' | grep -c 'repomd.xml$')"
 check "nothing is uploaded after the last repomd.xml" "repodata/repomd.xml" "$(puts | tail -1 | sed 's|.*/repodata/|repodata/|')"
 check "no size comparison and no sync is ever used" 0 "$(grep -c -E 'size-only|s3 sync' "$FAKE_S3_LOG")"
+check "the bucket listing is never cut by a flag: the CLI pages it itself" 0 "$(grep -c -E -- '^[^#]*(--no-paginate|--max-items)' "$SYNC")"
 check "a package carries its sha256 as metadata" "$(sha256sum "$WORK/t1/fc45/x86_64/Packages/podup-1.2.3-1.glyndor.any.noarch.rpm" | cut -d' ' -f1)" \
 	"$(cat "$FAKE_S3/b/m/fc45/x86_64/Packages/podup-1.2.3-1.glyndor.any.noarch.rpm")"
 
@@ -154,6 +155,59 @@ check "missing credentials are refused" 1 "$(AWS_SECRET_ACCESS_KEY='' sync "$WOR
 check "a bucket name with a slash is refused" 1 "$(sync "$WORK/t2" 'b/../x')"
 check "a folder that is not a built tree is refused" 1 "$(sync "$WORK" b)"
 check "too few arguments are refused" 1 "$("$SYNC" "$WORK/t2" b > /dev/null 2>&1; echo $?)"
+
+# With --previous: the pairs were kept in a directory before the upload (keep-index-pairs.sh does that in a publication)
+sync_with_previous() { # <tree> <bucket> <directory of kept pairs>
+	rm -rf "${WORK:?}/w"; mkdir "$WORK/w"; : > "$FAKE_S3_LOG"
+	"$SYNC" "$1" "$2" "$WORK/w" --previous "$3" > "$WORK/out" 2>&1; echo $?
+}
+keep_previous() { # <bucket> <directory>: the previous pairs of that bucket, kept the way keep-index-pairs.sh keeps them
+	local f rel
+	rm -rf "$2"; mkdir -p "$2"
+	while IFS= read -r f; do
+		rel="${f#"$FAKE_S3/$1/o/"}"; rel="${rel%/repodata/repomd.xml}"
+		mkdir -p "$2/previous/$rel"
+		cp "$FAKE_S3/$1/o/$rel/repodata/repomd.xml" "$FAKE_S3/$1/o/$rel/repodata/repomd.xml.asc" "$2/previous/$rel/"
+	done < <(find "$FAKE_S3/$1/o" -path '*/repodata/repomd.xml' | sort)
+}
+tree_pair() { (cd "$1/$2/repodata" && cat repomd.xml repomd.xml.asc | sha256sum | cut -d' ' -f1); } # <tree> <repository>
+snap_of() { (cd "$FAKE_S3/$1/o" && find . -type f -exec sha256sum {} + | sort | sha256sum | cut -d' ' -f1); } # <bucket>
+fx_build_tree "$WORK/t4" 1790000600 "$WORK/v2" > /dev/null 2>&1
+mkdir -p "$WORK/t4/install"; cp -R "$WORK/t2/install/." "$WORK/t4/install/"
+
+published keep
+keep_previous keep "$WORK/kd1"
+check "a publication with the previous pairs kept succeeds" 0 "$(sync_with_previous "$WORK/t4" keep "$WORK/kd1")"
+check "and the bucket holds the new pair" "$(tree_pair "$WORK/t4" "$FC45")" "$(pair_of keep "$FC45")"
+
+published keep2
+keep_previous keep2 "$WORK/kd2"
+check "a failed publication over the kept pairs ends red" 1 "$(FAKE_S3_FAIL_AT="$XML#1" sync_with_previous "$WORK/t4" keep2 "$WORK/kd2")"
+check "the pair put back is the one that was kept, byte for byte" \
+	"$(cat "$WORK/kd2/previous/$FC45/repomd.xml" "$WORK/kd2/previous/$FC45/repomd.xml.asc" | sha256sum | cut -d' ' -f1)" "$(pair_of keep2 "$FC45")"
+check "and the run says the previous pairs were put back" 1 "$(said 'previous pairs were put back')"
+
+# the bucket changes between the keeping and the upload: nothing is written
+published keep3
+keep_previous keep3 "$WORK/kd3"
+printf 'x' >> "$FAKE_S3/keep3/o/$XML.asc"
+before="$(snap_of keep3)"
+check "a bucket that changed since the previous pairs were kept is refused" 1 "$(sync_with_previous "$WORK/t4" keep3 "$WORK/kd3")"
+check "and the run says so" 1 "$(said 'the bucket changed since the previous pairs were kept')"
+check "and no object was uploaded to that bucket" 0 "$(grep -c '^s3 cp .* s3://keep3/' "$FAKE_S3_LOG")"
+check "the bucket is as it was" "$before" "$(snap_of keep3)"
+
+# the kept directory and the bucket disagree about a repository, either way
+published keep4
+keep_previous keep4 "$WORK/kd4"
+rm -rf "$WORK/kd4/previous/$FC45"
+check "a kept directory with no pair of a repository the bucket has is refused" 1 "$(sync_with_previous "$WORK/t4" keep4 "$WORK/kd4")"
+published keep5
+keep_previous keep5 "$WORK/kd5"
+rm -f "$FAKE_S3/keep5/o/$XML" "$FAKE_S3/keep5/o/$XML.asc"
+check "a pair kept for a repository the bucket no longer has is refused" 1 "$(sync_with_previous "$WORK/t4" keep5 "$WORK/kd5")"
+check "and the run says the bucket changed" 1 "$(said 'the bucket changed since the previous pairs were kept')"
+check "an option that is not known is refused" 1 "$("$SYNC" "$WORK/t4" keep "$WORK/w" --bogus "$WORK/kd1" > /dev/null 2>&1; echo $?)"
 
 echo "passed $pass, failed $fail"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"

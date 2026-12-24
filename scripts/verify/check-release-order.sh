@@ -8,12 +8,16 @@
 # (served-state.sh) is compared with the one in <tree> (repo-state.py order): a higher revision, no
 # package dropped, none older, and a version that was published is the same file. A repository the
 # server does not have yet is a first publication only when config/published.txt says it is new; one that the server
-# has and the tree does not is a repository about to disappear and is refused.
+# has and the tree does not is a repository about to disappear and is refused. The record must name the repositories
+# config/distros.txt builds, no more and no fewer, so a repository dropped from the tree cannot stay in the record.
+# Each line of the record is read with the rule of published-record.sh, which the recovery reads it with too.
 # Requires: what served-state.sh requires.
 set -euo pipefail
 export LC_ALL=C
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC1091 # the path is resolved at run time
+. "$HERE/scripts/verify/published-record.sh"
 CONFIG_DIR="$HERE/config"
 die() { echo "::error::check-release-order: $*" >&2; exit 1; }
 if [ "${1:-}" = --config ]; then CONFIG_DIR="${2:?--config needs a directory}"; shift 2; fi
@@ -48,7 +52,7 @@ while read -r pid parch pstate prev psha pextra; do
 	SEEN[$pid/$parch]=1
 	case "$pstate" in
 		new) [ -z "$prev$psha" ] || die "$PUBLISHED gives a revision to '$pid $parch', which is new" ;;
-		published) [[ "$prev" =~ ^[0-9]{9,11}$ && "$psha" =~ ^[0-9a-f]{64}$ ]] || die "$PUBLISHED says '$pid $parch' is published and gives no readable revision and sha256 of its repomd.xml" ;;
+		published) record_line_ok published "$prev" "$psha" "" || die "$PUBLISHED says '$pid $parch' is published and gives no readable revision and sha256 of its repomd.xml" ;;
 		*) die "$PUBLISHED has a malformed line for '$pid $parch'" ;;
 	esac
 done < "$PUBLISHED"
@@ -103,5 +107,15 @@ while IFS=$'\t' read -r id _suffix archs _client _form; do
 		compared=$((compared + 1))
 	done
 done < <(grep -vE '^[[:space:]]*(#|$)' "$CONFIG_DIR/distros.txt")
+# The record and config/distros.txt name the same repositories: a line for one the tree would not build outlived its
+# repository, and one the tree builds that the record does not list has no state to be judged by.
+declared="$(grep -vE '^[[:space:]]*(#|$)' "$PUBLISHED" | awk '{ print $1 "/" $2 }' | sort -u)"
+built="$(awk -F'\t' '$1 !~ /^#/ && NF >= 3 { n = split($3, a, ","); for (i = 1; i <= n; i++) print $1 "/" a[i] }' "$CONFIG_DIR/distros.txt" | sort -u)"
+for rel in $(comm -23 <(printf '%s\n' "$declared") <(printf '%s\n' "$built")); do
+	die "$rel is listed in $PUBLISHED and $CONFIG_DIR/distros.txt does not build it; the record must follow the channel"
+done
+for rel in $(comm -13 <(printf '%s\n' "$declared") <(printf '%s\n' "$built")); do
+	die "$rel is built by $CONFIG_DIR/distros.txt and not listed in $PUBLISHED; the record must follow the channel"
+done
 [ "$bad" -eq 0 ] || exit 1
 echo "release order: $compared repository(ies) compared with what is served; none goes backwards"

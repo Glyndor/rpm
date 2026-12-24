@@ -70,6 +70,7 @@ tests/quality/structure/folder-limit.test.sh -
 tests/config/channel-config.test.sh -
 tests/verify/admit-lib.test.sh -
 tests/verify/lib-evr.test.sh rpm
+tests/verify/published-record.test.sh -
 tests/verify/check-floor-monotonic.test.sh rpm
 tests/verify/fetch-release.test.sh -
 tests/verify/verify-release-sig.test.sh python3-cryptography
