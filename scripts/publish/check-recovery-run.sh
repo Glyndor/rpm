@@ -18,6 +18,8 @@
 # the run touched anything. Two artifacts of one attempt are refused, and so is a run with none. An attempt is a number of
 # at most four digits without a leading zero: a name with a leading zero is refused, since the publication never writes one.
 # The output file gets the line `artifact=<name>`, in the form $GITHUB_OUTPUT reads.
+# The six fields of the run come joined by the unit separator (U+001F, which `read` does not take for whitespace), so an
+# empty field stays empty: a run on no branch has a null head_branch, and it is refused as a run on no branch.
 set -euo pipefail
 export LC_ALL=C
 
@@ -25,10 +27,11 @@ id="${1:-}"; out="${2:-}"
 [[ "$id" =~ ^[1-9][0-9]{0,19}$ ]] || { echo "::error::'$id' is not a run id" >&2; exit 2; }
 [ -n "$out" ] || { echo "::error::usage: check-recovery-run.sh <run id> <output file>" >&2; exit 2; }
 [ -n "${REPO:-}" ] || { echo "::error::REPO is not set" >&2; exit 2; }
-run="$(gh api "repos/$REPO/actions/runs/$id" --jq '[.path, .head_branch, .event, .head_repository.full_name, .status, .head_sha] | @tsv')" \
+run="$(gh api "repos/$REPO/actions/runs/$id" --jq '[.path, .head_branch, .event, .head_repository.full_name, .status, .head_sha] | join("\u001f")')" \
 	|| { echo "::error::cannot read run $id of $REPO" >&2; exit 1; }
-IFS=$'\t' read -r path branch event head status sha <<< "$run"
+IFS=$'\x1f' read -r path branch event head status sha <<< "$run"
 [ "$path" = .github/workflows/publish.yml ] || { echo "::error::run $id is not a publication: its workflow is $path" >&2; exit 1; }
+[ -n "$branch" ] || { echo "::error::run $id is not on a branch: it was started by $event on $head, not on main of $REPO" >&2; exit 1; }
 [ "$branch" = main ] && [ "$head" = "$REPO" ] || { echo "::error::run $id did not run on main of $REPO: it ran on $branch of $head" >&2; exit 1; }
 case "$event" in schedule | workflow_dispatch) ;; *) echo "::error::run $id was started by $event, which a publication is not" >&2; exit 1 ;; esac
 [ "$status" = completed ] || { echo "::error::run $id is $status; a publication that is still running is not recovered from" >&2; exit 1; }

@@ -285,6 +285,7 @@ jobs:
         ./tests/verify/check-floor-monotonic.test.sh
         ./tests/verify/fetch-release.test.sh
         ./tests/verify/lib-evr.test.sh
+        ./tests/verify/published-record.test.sh
         ./tests/verify/verify-release-sig.test.sh
       apt-packages: shellcheck python3-yaml rpm createrepo-c python3-cryptography python3-venv
 

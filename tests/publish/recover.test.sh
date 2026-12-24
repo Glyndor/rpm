@@ -284,11 +284,41 @@ extra="$(RPAIRS="$WORK/pairs-b" recover)"
 check "25: a repository the manifest names and the record does not list refuses the recovery, and nothing is written" 1 \
 	"$([ "$extra" = 1 ] && [ "$(said 'el10/x86_64 is not listed in')" = 1 ] && none_written && echo 1 || echo 0)"
 
+# 26: the record may lag the channel. The record says new for a repository whose artifact holds a previous pair: the
+# recovery goes on, and a warning names the record. Here the bucket holds the failed publication's new pair for fc45.
 printf 'fc45 x86_64 new\nel9 x86_64 new\n' > "$WORK/floor-two-new.txt"
 reset_bucket
-held="$(RFLOOR="$WORK/floor-two-new.txt" recover)"
-check "26: a repository the record says is new, with a previous index in the artifact, refuses the recovery, and nothing is written" 1 \
-	"$([ "$held" = 1 ] && [ "$(said 'says it was never published and the artifact holds a previous index for it')" = 1 ] && none_written && echo 1 || echo 0)"
+pair "$WORK/t2" fc45/x86_64
+behind="$(RFLOOR="$WORK/floor-two-new.txt" recover)"
+check "26: the record says new and the bucket holds the new pair: the previous pair is put back, a warning names the record for each repository, and exit 0" 1 \
+	"$([ "$behind" = 0 ] && [ "$(bucket_hash fc45/x86_64)" = "$(tree_hash "$WORK/t1/fc45/x86_64")" ] && [ "$(uploads)" = 2 ] && [ "$(said 'the record is behind the channel')" = 2 ] && echo 1 || echo 0)"
+
+# 26b: the record says new and the bucket already holds the previous pairs: nothing is uploaded, a warning per repository
+reset_bucket
+whole_behind="$(RFLOOR="$WORK/floor-two-new.txt" recover)"
+check "26b: the record says new and the bucket holds the previous pairs: nothing is uploaded, a warning per repository, exit 0" 1 \
+	"$([ "$whole_behind" = 0 ] && [ "$(uploads)" = 0 ] && [ "$(said 'the record is behind the channel')" = 2 ] && [ "$(said 'the bucket holds the previous indexes whole')" = 1 ] && echo 1 || echo 0)"
+
+# 27 and 28: a record line that is not `new` or `published <revision> <sha256>` is refused, the line named, and nothing written
+printf 'fc45 x86_64 published notanumber %s\nel9 x86_64 published 1790000000 %s\n' "$(digest "$WORK/t1/fc45/x86_64/repodata/repomd.xml")" "$(digest "$WORK/t1/el9/x86_64/repodata/repomd.xml")" > "$WORK/floor-badrev.txt"
+reset_bucket
+badrev="$(RFLOOR="$WORK/floor-badrev.txt" recover)"
+check "27: a record whose revision is not a time is refused, the line named, and nothing is written" 1 \
+	"$([ "$badrev" = 1 ] && [ "$(said "the line for fc45/x86_64 is not 'new' or 'published <revision> <sha256>'")" = 1 ] && none_written && echo 1 || echo 0)"
+printf 'fc45 x86_64 published 1780000000 abc123\nel9 x86_64 published 1790000000 %s\n' "$(digest "$WORK/t1/el9/x86_64/repodata/repomd.xml")" > "$WORK/floor-badsha.txt"
+reset_bucket
+badsha="$(RFLOOR="$WORK/floor-badsha.txt" recover)"
+check "28: a record whose sha256 is not 64 hex is refused at a revision that differs from the pair's, and nothing is written" 1 \
+	"$([ "$badsha" = 1 ] && [ "$(said "the line for fc45/x86_64 is not 'new' or 'published <revision> <sha256>'")" = 1 ] && none_written && echo 1 || echo 0)"
+
+# 29: an artifact that holds a symbolic link is refused before any pair is read, and nothing is written
+artifact_copy pairs-link
+rm -f "$WORK/pairs-link/previous/fc45/x86_64/repomd.xml.asc"
+ln -s "$WORK/pairs-link/previous/el9/x86_64/repomd.xml.asc" "$WORK/pairs-link/previous/fc45/x86_64/repomd.xml.asc"
+reset_bucket
+linked="$(RPAIRS="$WORK/pairs-link" recover)"
+check "29: an artifact that holds a symbolic link is refused as neither a file nor a folder, and nothing is written" 1 \
+	"$([ "$linked" = 1 ] && [ "$(said 'is neither a file nor a folder')" = 1 ] && none_written && echo 1 || echo 0)"
 
 echo "passed $pass, failed $fail"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"

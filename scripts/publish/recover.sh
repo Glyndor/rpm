@@ -19,8 +19,12 @@
 # pair that does not verify, or whose signature is missing, refuses the whole recovery.
 # The manifest and the record name the same repositories: one the record lists as new or published that the manifest does
 # not name refuses the recovery, and so does one the manifest names that the record does not list.
-# A repository the record says is new refuses the recovery when the artifact holds a previous pair for it: the record says
-# it was never published, so there is nothing to put back.
+# A repository the record says is new, whose artifact holds a previous pair, is recovered like the others: the record may
+# lag the channel (the pull request that follows the first publication comes after it), so a warning names the record.
+# Every line of the record is read with the rule the order check uses (scripts/verify/published-record.sh). When the
+# revision of a pair equals the record's, its sha256 must be the record's; when the pair is at a higher revision, the
+# record holds no sha256 for it and only the revision is compared; a lower revision is refused. An artifact that holds a
+# link, a device or a pipe is refused before any pair is read.
 # Otherwise the previous pair goes back for every repository that is not already previous, and only after each one
 # is checked: it must not be below the floor of <floor> (config/published.txt by default),
 # and it must verify with the archive key. The bucket is written only with repomd.xml and repomd.xml.asc, nothing is
@@ -48,6 +52,8 @@ export LC_ALL=C
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck disable=SC1091 # the path is resolved at run time
 . "$HERE/scripts/publish/bucket-revision.sh"
+# shellcheck disable=SC1091 # the path is resolved at run time
+. "$HERE/scripts/verify/published-record.sh"
 refuse() { echo "::error::$*" >&2; exit 1; }
 usage_die() { echo "::error::usage: recover.sh --pairs <dir> --public-key <file> --bucket <name> --url <base>" >&2; exit 2; }
 
@@ -77,6 +83,9 @@ export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-auto}"
 [ -f "$pairs/manifest.tsv" ] || refuse "$pairs has no manifest.tsv; nothing is written"
 [ -f "$pub" ] || refuse "$pub is not a file; nothing is written"
 [ -f "$floor" ] || refuse "$floor is not a file; nothing is written"
+# An artifact holds folders and regular files: a link, a device or a pipe in it is refused before any pair is read.
+odd="$(find "$pairs" ! -type f ! -type d)"
+[ -z "$odd" ] || refuse "$pairs holds something that is neither a file nor a folder, so it is not an artifact of a publication: $odd; nothing is written"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -153,6 +162,14 @@ classify() { # <index in RELS>: previous, new, torn, absent or foreign, the buck
 	else echo foreign
 	fi
 }
+# Every line of the record is read with the rule the order check reads it with (published-record.sh): a line that is not
+# `new`, or `published` with a revision and a sha256, refuses the recovery, the line named, before any field is compared.
+while IFS= read -r rline; do
+	read -r fid farch fstate frev fsha fextra <<< "$rline"
+	[ -n "$fid" ] || continue
+	record_line_ok "$fstate" "$frev" "$fsha" "$fextra" \
+		|| refuse "$floor: the line for $fid/$farch is not 'new' or 'published <revision> <sha256>' (a revision of 9 to 11 digits and a sha256 of 64 lowercase hex): '$rline'; nothing is written"
+done < <(grep -vE '^[[:space:]]*(#|$)' "$floor")
 # What the record of the floor file says of each repository: `new` (never published) or `published`.
 RECORD=()
 for i in "${!RELS[@]}"; do
@@ -184,10 +201,10 @@ for i in "${!RELS[@]}"; do
 	st="$(classify "$i")"
 	if [ "${PREV_REV[i]}" = "-" ]; then
 		[ "${RECORD[i]}" = new ] || refuse "$rel has no kept previous pair, but the record says it was published; nothing is written"
-	elif [ "${RECORD[i]}" = new ]; then
-		refuse "$rel: $floor says it was never published and the artifact holds a previous index for it; nothing is written"
 	elif [ "$st" = foreign ] || [ "$st" = absent ]; then
 		refuse "$rel in the bucket is neither the pair that was there before nor the one that was being published; another publication or somebody else changed it; nothing is written"
+	elif [ "${RECORD[i]}" = new ]; then
+		echo "::warning::$rel: $floor says it was never published, but the artifact holds a previous index for it: the record is behind the channel (the pull request that follows the first publication has not been merged)" >&2
 	fi
 	STATE+=("$st")
 done

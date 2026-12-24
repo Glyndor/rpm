@@ -120,6 +120,7 @@ tests/publish/recover.test.sh
 	scripts/**
 	.github/workflows/**
 	tests/fixtures/rpm/**
+	scripts/verify/published-record.sh
 
 tests/publish/check-recovery-run.test.sh
 	scripts/**

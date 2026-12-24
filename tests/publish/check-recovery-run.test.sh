@@ -47,7 +47,8 @@ export PATH="$WORK/bin:$PATH" GH_LOG="$WORK/gh.log" REPO=Glyndor/rpm
 SHA_RUN="$(printf 'a%.0s' {1..40})" SHA_MAIN="$(printf 'b%.0s' {1..40})"
 # answer <path> <branch> <event> <repository> <status> <head sha>: an empty argument 1 to 5 takes its default; a sixth
 # argument is taken as it is, so an empty one is an empty commit
-answer() { printf '%s\t%s\t%s\t%s\t%s\t%s' "${1:-.github/workflows/publish.yml}" "${2:-main}" "${3:-workflow_dispatch}" "${4:-Glyndor/rpm}" "${5:-completed}" "${6-$SHA_RUN}"; }
+# the six fields come joined by the unit separator (jq's join("\u001f")), so an empty field stays empty
+answer() { printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s' "${1:-.github/workflows/publish.yml}" "${2:-main}" "${3:-workflow_dispatch}" "${4:-Glyndor/rpm}" "${5:-completed}" "${6-$SHA_RUN}"; }
 run() { local rc=0; : > "$GH_LOG"; : > "$WORK/out.env"; bash "$SCRIPT" "$@" "$WORK/out.env" > "$WORK/last.out" 2>&1 || rc=$?; echo "$rc"; }
 says() { grep -c -F -- "$1" "$WORK/last.out" || true; }
 
@@ -157,6 +158,16 @@ check "a run of another branch is still refused first, with none of the three ne
 	"$(run 123) $(says 'did not run on main') $(grep -c -E 'git/ref|compare/' "$GH_LOG" || true)"
 GH_ANSWER="$(answer)"
 GH_ARTIFACTS=$'index-pairs-1\tfalse\nindex-pairs-2\tfalse'
+
+# a run that is on no branch (GitHub answers null for head_branch): the branch is empty, and the event is not read as the branch
+GH_ANSWER="$(printf '%s\x1f\x1f%s\x1f%s\x1f%s\x1f%s' .github/workflows/publish.yml workflow_dispatch Glyndor/rpm completed "$SHA_RUN")"
+check "a run whose head_branch is null is refused as a run on no branch, and the event is not taken for the branch" "1 1 0" \
+	"$(run 123) $(says 'is not on a branch') $(says 'it ran on workflow_dispatch')"
+GH_ANSWER="$(answer)"
+
+# the fake gh does not run --jq, so the filter itself is read from the log: the six fields come joined by the unit separator
+GH_ANSWER="$(answer)"
+check "the run record is asked for its six fields joined by the unit separator" 1 "$(run 123 >/dev/null; grep -c -F 'join("\u001f")' "$GH_LOG" || true)"
 
 echo "passed $pass, failed $fail"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"

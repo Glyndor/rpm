@@ -145,6 +145,16 @@ check "and says so" 1 "$(grep -c 'is not within an hour before' "$WORK/log")"
 check "a missing argument is refused" 1 "$(run "$S" "$WORK/next")"
 check "a tree that is not a folder is refused" 1 "$(run "$S" "$WORK/none" "$WORK/archive.asc")"
 
+# the record and config/distros.txt name the same repositories: a line for one that distros.txt does not build is refused
+cp "$HERE/tests/fixtures/rpm/published-all-new.txt" "$WORK/cfg/published.txt"
+check "the fourteen lines of the record name the repositories config/distros.txt builds, and are accepted" 0 "$(runc "file://$WORK/nothing" "$WORK/served" "$WORK/archive.asc")"
+{ cat "$HERE/tests/fixtures/rpm/published-all-new.txt"; echo 'ghost x86_64 new'; } > "$WORK/cfg/published.txt"
+check "a record that lists a repository config/distros.txt does not build is refused" 1 "$(runc "file://$WORK/nothing" "$WORK/served" "$WORK/archive.asc")"
+check "and names it" 1 "$(grep -c 'ghost/x86_64' "$WORK/log")"
+grep -v '^el10 aarch64 ' "$HERE/tests/fixtures/rpm/published-all-new.txt" > "$WORK/cfg/published.txt"
+check "a repository config/distros.txt builds that the record does not list is refused" 1 "$(runc "file://$WORK/nothing" "$WORK/served" "$WORK/archive.asc")"
+check "and names it" 1 "$(grep -c 'el10/aarch64 is not declared in' "$WORK/log")"
+
 echo "passed $pass, failed $fail"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"
 [ "$fail" -eq 0 ]

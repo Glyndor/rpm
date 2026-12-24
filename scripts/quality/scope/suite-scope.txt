@@ -449,6 +449,12 @@ tests/verify/admit-lib.test.sh
 tests/verify/lib-evr.test.sh
 	scripts/verify/lib-evr.sh
 	tests/verify/**
+
+tests/verify/published-record.test.sh
+	scripts/publish/recover.sh
+	scripts/verify/check-release-order.sh
+	scripts/verify/published-record.sh
+	tests/verify/**
 tests/build/sign-packages.test.sh
 	scripts/build/sign-packages.sh
 	tests/fixtures/rpm/**
@@ -467,6 +473,7 @@ tests/verify/check-release-order.test.sh
 	scripts/verify/**
 	tests/fixtures/rpm/**
 	tests/verify/**
+	scripts/verify/published-record.sh
 
 tests/verify/repo-state.test.sh
 	config/**
