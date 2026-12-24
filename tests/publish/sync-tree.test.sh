@@ -29,7 +29,7 @@ fx_rpm "$WORK/v1/p" podup 1.2.3 1.glyndor.any noarch
 fx_rpm "$WORK/v2/p" podup 1.2.4 1.glyndor.any noarch
 fx_build_tree "$WORK/t1" "$FX_T1" "$WORK/v1" > /dev/null 2>&1
 fx_build_tree "$WORK/t2" "$FX_T2" "$WORK/v2" > /dev/null 2>&1
-mkdir -p "$WORK/t1/install"; printf '#!/bin/sh\n' > "$WORK/t1/install/podup"; cp -r "$WORK/t1/install" "$WORK/t2/install"
+mkdir -p "$WORK/t1/install"; printf '#!/bin/sh\n' > "$WORK/t1/install/podup"; cp -R "$WORK/t1/install" "$WORK/t2/install"
 cp "$HERE/tests/fixtures/rpm/fake-aws.sh" "$WORK/bin/aws"
 export PATH="$WORK/bin:$PATH" FAKE_S3="$WORK/s3" FAKE_S3_LOG="$WORK/log"
 export AWS_ENDPOINT_URL="https://example.invalid" AWS_ACCESS_KEY_ID=k AWS_SECRET_ACCESS_KEY=s
@@ -139,7 +139,7 @@ check "the corrupted pair is still in the bucket" 0 "$(verifies first "$FC45")"
 check "and it says there was no previous pair to put back" 1 "$(said 'there was no previous pair to put back')"
 check "and names the repository that keeps the upload" 1 "$(said "no previous pair for .*$FC45")"
 check "and does not claim any pair was put back" 0 "$(said 'previous pairs were put back')"
-rm -rf "${WORK:?}/t6"; cp -r "$WORK/t2" "$WORK/t6"; rm -rf "$WORK/t6/fc45"
+rm -rf "${WORK:?}/t6"; cp -R "$WORK/t2" "$WORK/t6"; rm -rf "$WORK/t6/fc45"
 sync "$WORK/t6" added > /dev/null
 check "a failure in a repository that is new to the bucket ends red" 1 "$(FAKE_S3_FAIL_AT="$XML#1" sync "$WORK/t3" added)"
 check "and says the previous pairs were put back" 1 "$(said 'previous pairs were put back')"

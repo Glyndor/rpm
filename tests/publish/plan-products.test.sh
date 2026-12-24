@@ -18,7 +18,7 @@ check() { # <description> <expected> <actual>
 	else fail=$((fail + 1)); echo "FAIL  $1 (want '$2', got '$3')"; fi
 }
 fx_init "$WORK"; fx_archive_key
-mkdir -p "$WORK/repo"; cp -r "$HERE/scripts" "$HERE/config" "$WORK/repo/"; mkdir "$WORK/repo/keyring"
+mkdir -p "$WORK/repo"; cp -R "$HERE/scripts" "$HERE/config" "$WORK/repo/"; mkdir "$WORK/repo/keyring"
 cp "$WORK/archive.asc" "$WORK/repo/keyring/glyndor-rpm-key.asc"
 mkdir -p "$WORK/bin"
 # a gh that answers per repository from $FAKE_RELEASES/<product>.json: a repository whose one
@@ -82,7 +82,7 @@ plan "file://$WORK/served" > /dev/null 2>&1 || true
 check "and says why it will not drop it" 1 "$(grep -c 'podup is served and it has no version release; refusing to drop it' "$WORK/err")"
 release podup v1.2.4 "$RPM"
 check "once the release carries one again it is planned" 1 "$(plan "file://$WORK/served" | grep -c '^podup v1.2.4$')"
-cp -r "$WORK/served" "$WORK/broken"; rm "$WORK/broken/fc45/x86_64/repodata/repomd.xml.asc"
+cp -R "$WORK/served" "$WORK/broken"; rm "$WORK/broken/fc45/x86_64/repodata/repomd.xml.asc"
 check "a served repository that cannot be verified stops the run" 1 "$(plan "file://$WORK/broken" > /dev/null 2>&1; echo $?)"
 
 echo "passed $pass, failed $fail"

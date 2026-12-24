@@ -40,15 +40,15 @@ PATH="$WORK/ua:$PATH" UA_LOG="$WORK/ua.log" REAL_CURL="$REAL_CURL" "$RB" "file:/
 check "every request names the glyndor-rpm user agent" 1 "$([ -s "$WORK/ua.log" ] && [ "$(wc -l < "$WORK/ua.log")" -eq "$(grep -c -- '--user-agent glyndor-rpm ' "$WORK/ua.log")" ] && echo 1 || echo 0)"
 check "the previous index being served is a failure" 1 "$(rb "file://$WORK/old" "$WORK/new" "$WORK/archive.asc" 1 0)"
 check "and names the folder" 1 "$(grep -c 'is not the one that was published' "$WORK/out")"
-rm -rf "${WORK:?}/mix"; cp -r "$WORK/new" "$WORK/mix"; cp "$WORK/old/fc45/x86_64/repodata/repomd.xml.asc" "$WORK/mix/fc45/x86_64/repodata/repomd.xml.asc"
+rm -rf "${WORK:?}/mix"; cp -R "$WORK/new" "$WORK/mix"; cp "$WORK/old/fc45/x86_64/repodata/repomd.xml.asc" "$WORK/mix/fc45/x86_64/repodata/repomd.xml.asc"
 check "a new index with the signature of the old one is a failure" 1 "$(rb "file://$WORK/mix" "$WORK/new" "$WORK/archive.asc" 1 0)"
-rm -rf "${WORK:?}/gone"; cp -r "$WORK/new" "$WORK/gone"; rm "$WORK/gone/el9/aarch64/repodata/repomd.xml"
+rm -rf "${WORK:?}/gone"; cp -R "$WORK/new" "$WORK/gone"; rm "$WORK/gone/el9/aarch64/repodata/repomd.xml"
 check "an index that is not served is a failure" 1 "$(rb "file://$WORK/gone" "$WORK/new" "$WORK/archive.asc" 1 0)"
 fx_other_key "$WORK/other.asc"
 check "an index that verifies only with another key is a failure" 1 "$(rb "file://$WORK/new" "$WORK/new" "$WORK/other.asc" 1 0)"
 # a purge that lands during the retries: the old index is served until a file appears
-rm -rf "${WORK:?}/late"; cp -r "$WORK/old" "$WORK/late"
-( sleep 3; rm -rf "$WORK/late"; cp -r "$WORK/new" "$WORK/late" ) &
+rm -rf "${WORK:?}/late"; cp -R "$WORK/old" "$WORK/late"
+( sleep 3; rm -rf "$WORK/late"; cp -R "$WORK/new" "$WORK/late" ) &
 check "an index that is stale at first and right a few seconds later passes" 0 "$(rb "file://$WORK/late" "$WORK/new" "$WORK/archive.asc" 6 2)"
 wait
 check "a base that is not allowed is refused" 1 "$(rb "http://example.com" "$WORK/new" "$WORK/archive.asc" 1 0)"

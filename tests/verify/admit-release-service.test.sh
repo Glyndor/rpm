@@ -39,7 +39,7 @@ REQ="podman >= 6.2.0;podup >= 6.0.0;nftables;ca-certificates;systemd"
 # svc <extra fields>: replaces the packages of $WORK/base by a service with the given scriptlets and requirements
 svc() {
 	local arch f
-	rm -rf "$WORK/v"; cp -r "$WORK/base" "$WORK/v"; mkdir -p "$WORK/mk"; rm -f "${WORK:?}/mk"/*
+	rm -rf "$WORK/v"; cp -R "$WORK/base" "$WORK/v"; mkdir -p "$WORK/mk"; rm -f "${WORK:?}/mk"/*
 	for arch in x86_64 aarch64; do
 		f="$N-0.4.0-1.glyndor.any.$arch.rpm"
 		fx_rpm "$WORK/mk" "$N" 0.4.0 1.glyndor.any "$arch" provides="$N" "$@" || return 1
@@ -58,7 +58,7 @@ svc post="$POST" preun="$PREUN" postun="$POSTUN" requires="$REQ"
 run "$WORK/cfg0"; check "the exact macros are refused while no person has listed their text" 1 "$rc"
 sum="$(printf '%s' "$out" | grep -oE 'sha256 [0-9a-f]{64}' | head -1 | cut -d' ' -f2)"
 check "the refusal prints the hash and the key service:epistle" 1 "$(printf '%s' "$out" | grep -cF "for 'service:epistle'")"
-rm -rf "$WORK/cfg"; cp -r "$WORK/cfg0" "$WORK/cfg"; printf 'service:epistle\t%s\n' "$sum" >> "$WORK/cfg/scriptlets.txt"
+rm -rf "$WORK/cfg"; cp -R "$WORK/cfg0" "$WORK/cfg"; printf 'service:epistle\t%s\n' "$sum" >> "$WORK/cfg/scriptlets.txt"
 run; check "with the hash listed the exact package, with the exact Requires, is admitted" 0 "$rc"
 check "the committed config lists no service text: no product has one yet" 0 "$(grep -c '^service:' "$HERE/config/scriptlets.txt")"
 
@@ -82,7 +82,7 @@ svc post="$POST" preun="$PREUN" postun="$POSTUN" requires="$REQ" file=/etc/cron.
 verdict "a file outside the paths of a service" "not an install path"
 
 # the same scriptlets under a static product are refused, even when their hash is listed for the service
-rm -rf "$WORK/v"; cp -r "$WORK/base" "$WORK/v"; mkdir -p "$WORK/mk"; rm -f "${WORK:?}/mk"/*
+rm -rf "$WORK/v"; cp -R "$WORK/base" "$WORK/v"; mkdir -p "$WORK/mk"; rm -f "${WORK:?}/mk"/*
 for arch in x86_64 aarch64; do
 	f="$N-0.4.0-1.glyndor.any.$arch.rpm"
 	fx_rpm "$WORK/mk" "$N" 0.4.0 1.glyndor.any "$arch" provides="$N" post="$POST" preun="$PREUN" postun="$POSTUN" || exit 1

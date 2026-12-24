@@ -36,14 +36,14 @@ check "a second run against the first is accepted" 0 "$(asm "$WORK/rel" "$WORK/p
 check "and compared fourteen repositories" 1 "$(grep -c '14 repository(ies) compared' "$WORK/out")"
 check "the same revision as the served one is refused" 1 "$(asm "$WORK/rel" "$WORK/plan" "$WORK/t3" "$FX_T1" "file://$WORK/t1")"
 
-mkdir -p "$WORK/bad"; cp -r "$WORK/rel/." "$WORK/bad/"
+mkdir -p "$WORK/bad"; cp -R "$WORK/rel/." "$WORK/bad/"
 printf 'x' >> "$WORK/bad/podup/podup-1.2.3-1.glyndor.any.x86_64.rpm"
 check "a package changed after it was signed stops it" 1 "$(asm "$WORK/bad" "$WORK/plan" "$WORK/t4" "$FX_T1")"
 check "in the admission" 1 "$(grep -c 'podup v1.2.3 is not admitted' "$WORK/out")"
 check "before anything is built" 0 "$([ -e "$WORK/t4" ] && echo 1 || echo 0)"
-mkdir -p "$WORK/more"; cp -r "$WORK/rel/." "$WORK/more/"; mkdir "$WORK/more/other"
+mkdir -p "$WORK/more"; cp -R "$WORK/rel/." "$WORK/more/"; mkdir "$WORK/more/other"
 check "a folder the plan does not name stops it" 1 "$(asm "$WORK/more" "$WORK/plan" "$WORK/t5" "$FX_T1")"
-mkdir -p "$WORK/less"; cp -r "$WORK/rel/." "$WORK/less/"; rm -rf "$WORK/less/podman"
+mkdir -p "$WORK/less"; cp -R "$WORK/rel/." "$WORK/less/"; rm -rf "$WORK/less/podman"
 check "a product of the plan with no folder stops it" 1 "$(asm "$WORK/less" "$WORK/plan" "$WORK/t6" "$FX_T1")"
 printf 'podup v1.2.4\nepistle-panel v0.9.1\npodman v6.2.0+r12\n' > "$WORK/plan2"
 check "a plan with another tag than the files stops it" 1 "$(asm "$WORK/rel" "$WORK/plan2" "$WORK/t7" "$FX_T1")"
@@ -62,7 +62,7 @@ check "an unknown option is refused" 1 "$("$ASM" --bogus a b c d > /dev/null 2>&
 check "the real key file is the default" 1 "$(grep -cF "PUB=\"\$HERE/keyring/glyndor-rpm-key.asc\"" "$ASM")"
 
 # what is admitted is what is signed: a package swapped in the downloaded folder after the admission does not reach the tree
-mkdir -p "$WORK/repo2"; cp -r "$HERE/scripts" "$HERE/config" "$HERE/keyring" "$WORK/repo2/"
+mkdir -p "$WORK/repo2"; cp -R "$HERE/scripts" "$HERE/config" "$HERE/keyring" "$WORK/repo2/"
 mv "$WORK/repo2/scripts/verify/admit-release.sh" "$WORK/repo2/scripts/verify/admit-real.sh"
 cat > "$WORK/repo2/scripts/verify/admit-release.sh" <<'SH'
 #!/usr/bin/env bash
@@ -73,7 +73,7 @@ for f in "$FX_ORIG_ROOT/podup"/*.rpm; do cp "$FX_EVIL/$(basename "$f")" "$f" 2> 
 SH
 chmod +x "$WORK/repo2/scripts/verify/admit-release.sh"
 mkdir -p "$WORK/evil"; fx_rpm "$WORK/evil" podup 1.2.3 1.glyndor.any x86_64 provides=podup file=/usr/bin/evil; fx_rpm "$WORK/evil" podup 1.2.3 1.glyndor.any aarch64 provides=podup file=/usr/bin/evil
-mkdir -p "$WORK/relswap"; cp -r "$WORK/rel/." "$WORK/relswap/"; printf 'podup v1.2.3\n' > "$WORK/plan1"; rm -rf "${WORK:?}/relswap/epistle-panel" "${WORK:?}/relswap/podman"
+mkdir -p "$WORK/relswap"; cp -R "$WORK/rel/." "$WORK/relswap/"; printf 'podup v1.2.3\n' > "$WORK/plan1"; rm -rf "${WORK:?}/relswap/epistle-panel" "${WORK:?}/relswap/podman"
 FX_ORIG_ROOT="$WORK/relswap" FX_EVIL="$WORK/evil" ARCHIVE_URL="file://$WORK/nothing" "$WORK/repo2/scripts/build/assemble-tree.sh" --key "$WORK/archive.asc" --keyring "$WORK/keyring" "$WORK/relswap" "$WORK/plan1" "$WORK/tswap" "$FX_T1" > "$WORK/out" 2>&1
 check "a run in which the downloaded folder is swapped after the admission still ends well" 0 "$?"
 check "the folder was swapped, as the test meant" 1 "$(rpm -qlp "$WORK/relswap/podup/podup-1.2.3-1.glyndor.any.x86_64.rpm" 2> /dev/null | grep -c '/usr/bin/evil')"
