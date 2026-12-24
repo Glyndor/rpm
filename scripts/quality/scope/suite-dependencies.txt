@@ -96,3 +96,4 @@ tests/publish/sign-tree.test.sh rpm createrepo-c python3-cryptography
 tests/publish/sync-tree-keeps.test.sh -
 tests/publish/sync-tree.test.sh rpm createrepo-c python3-cryptography
 tests/publish/readback-public.test.sh rpm createrepo-c python3-cryptography
+tests/publish/select-pairs.test.sh -

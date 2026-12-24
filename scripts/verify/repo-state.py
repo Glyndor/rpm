@@ -6,6 +6,8 @@
     repo-state.py packages <repomd.xml> <primary.xml.gz>   name, arch, epoch, version, release, sha256, location
     repo-state.py vercmp <a> <b>                           -1, 0 or 1, as rpm says it
     repo-state.py locations <repomd.xml>                   every file the index lists: href and sha256
+    repo-state.py entries <repomd.xml>                     every file the index lists: sha256, size and href, as declared
+    repo-state.py package-entries <repomd.xml> <primary.xml.gz>   every package: sha256, size, location and name, as declared
     repo-state.py order <served-repomd> <served-primary> <next-repomd> <next-primary> [<retired-file>]
 
 `order` is the rule that keeps a repository from going backwards: the next state must have a
@@ -25,17 +27,21 @@ href outside `repodata/` is refused.
 import gzip
 import io
 import hashlib
+import os
 import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+import zlib
 
 REPO_NS = "{http://linux.duke.edu/metadata/repo}"
 COMMON_NS = "{http://linux.duke.edu/metadata/common}"
 MAX_XML_BYTES = 64 * 1024 * 1024
 MAX_PRIMARY_BYTES = 512 * 1024 * 1024
-PRIMARY_HREF = re.compile(r"^repodata/[0-9a-f]{64}-primary\.xml\.gz$")
-NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
+RPM_TIMEOUT = 60  # seconds rpm may take to answer; REPO_STATE_RPM_TIMEOUT (1 to 999) replaces it, read once by main
+EPOCH = re.compile(r"[0-9]{1,9}")
+PRIMARY_HREF = re.compile(r"repodata/[0-9a-f]{64}-primary\.xml\.gz")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 
 
 class Refusal(Exception):
@@ -50,8 +56,59 @@ def read_bounded(path, limit):
     return data
 
 
+FORBIDDEN_MARKUP = ("<!DOCTYPE", "<!ENTITY")
+XML_DECLARATION = re.compile(r"\ufeff?<\?xml\b[^>]*\?>")
+FORBIDDEN_CHARACTER = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+DECLARED_ENCODING = re.compile(r"""\bencoding\s*=\s*["']([^"']*)["']""")
+
+
+def checked_document(data, path):
+    """The bytes of a metadata document, known to be UTF-8 with no DOCTYPE or entity; refused before any parse.
+
+    The parser is then handed these same bytes, so what was checked is what is read.
+    """
+    if data.startswith((b"\xff\xfe", b"\xfe\xff", b"\x00\x00\xfe\xff")):
+        raise Refusal(f"{path} is not UTF-8 metadata")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Refusal(f"{path} is not UTF-8 metadata") from None
+    # UTF-16 without a byte order mark is valid UTF-8 (every other byte is NUL), and XML 1.0 forbids NUL and these
+    if FORBIDDEN_CHARACTER.search(text):
+        raise Refusal(f"{path} is not UTF-8 metadata")
+    declaration = XML_DECLARATION.match(text)
+    if declaration:
+        declared = DECLARED_ENCODING.search(declaration.group(0))
+        if declared and declared.group(1).lower() != "utf-8":
+            raise Refusal(f"{path} is not UTF-8 metadata")
+    for word in FORBIDDEN_MARKUP:
+        if word in text:
+            raise Refusal(f"{path} declares a DOCTYPE, which this metadata never has")
+    return data
+
+
+def read_index(path):
+    """The root of a repomd.xml: in the repository namespace, with an entry per type and no type twice."""
+    data = checked_document(read_bounded(path, MAX_XML_BYTES), path)
+    root = ET.fromstring(data)
+    if root.tag != f"{REPO_NS}repomd":
+        raise Refusal(f"{path} is not a repository index")
+    elements = root.findall(f"{REPO_NS}data")
+    if not elements:
+        raise Refusal(f"{path} lists no entry")
+    types = []
+    for element in elements:
+        kind = element.get("type")
+        if kind is None:
+            raise Refusal(f"{path} lists an entry with no type")
+        if kind in types:
+            raise Refusal(f"{path} lists the type {kind} twice")
+        types.append(kind)
+    return root
+
+
 def parse_repomd(path):
-    root = ET.fromstring(read_bounded(path, MAX_XML_BYTES))
+    root = read_index(path)
     revision = root.findtext(f"{REPO_NS}revision")
     if revision is None or not re.fullmatch(r"[0-9]{9,11}", revision):
         raise Refusal(f"{path} has no revision made of 9 to 11 ASCII digits")
@@ -62,7 +119,7 @@ def parse_repomd(path):
     if primary is None:
         raise Refusal(f"{path} lists no primary metadata")
     href = primary.find(f"{REPO_NS}location").get("href", "")
-    if not PRIMARY_HREF.match(href):
+    if not PRIMARY_HREF.fullmatch(href):
         raise Refusal(f"the primary metadata of {path} is at '{href}', outside repodata/")
     checksum = primary.find(f"{REPO_NS}checksum")
     if checksum is None or checksum.get("type") != "sha256" or not re.fullmatch(r"[0-9a-f]{64}", checksum.text or ""):
@@ -75,7 +132,7 @@ DATA_HREF = re.compile(r"repodata/[0-9a-f]{64}-[a-z_]+\.(xml|sqlite)\.(gz|bz2|xz
 
 def locations(path):
     """Every file the index lists, with the sha256 it gives it, each in the form createrepo_c writes."""
-    root = ET.fromstring(read_bounded(path, MAX_XML_BYTES))
+    root = read_index(path)
     out = []
     for data in root.findall(f"{REPO_NS}data"):
         href = data.find(f"{REPO_NS}location").get("href", "")
@@ -86,7 +143,71 @@ def locations(path):
     return out
 
 
-def packages(repomd, primary_path):
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+SIZE = re.compile(r"[0-9]{1,15}")
+SHA256_HEX = re.compile(r"[0-9A-Fa-f]{64}")
+
+
+def text_checked(value, field, n):
+    """A path is handed over as it is, but a control character would break the line it is printed on."""
+    if CONTROL.search(value):
+        raise Refusal(f"{field} of entry {n} holds a control character")
+    return value
+
+
+def size_checked(value, n):
+    if value is None or not SIZE.fullmatch(value):
+        raise Refusal(f"size of entry {n} is not a size")
+    return value
+
+
+def digest_checked(value, n):
+    if value is None or not SHA256_HEX.fullmatch(value):
+        raise Refusal(f"sha256 of entry {n} is not a sha256 digest")
+    return value.lower()
+
+
+def entries(path):
+    """Every `<data>` the index declares: the sha256, the size and the href it gives it, as declared.
+
+    The href is not judged here: a signed index declares it, and whether a path is safe to read is the caller's decision.
+    """
+    root = read_index(path)
+    out, seen = [], set()
+    for n, data in enumerate(root.findall(f"{REPO_NS}data"), 1):
+        location = data.find(f"{REPO_NS}location")
+        checksum = data.find(f"{REPO_NS}checksum")
+        size = data.find(f"{REPO_NS}size")
+        if location is None or location.get("href") is None or checksum is None or checksum.get("type") != "sha256" or size is None:
+            raise Refusal("the index lists an entry with no location, no sha256 or no size")
+        if not location.get("href"):
+            raise Refusal(f"entry {n} of {path} has an empty <location>")
+        href = text_checked(location.get("href"), "href", n)
+        if href in seen:
+            raise Refusal(f"{path} lists the location {href} twice")
+        seen.add(href)
+        out.append((digest_checked(checksum.text, n), size_checked(size.text, n), href))
+    return out
+
+
+def package_entries(repomd, primary_path):
+    """Every package the primary metadata lists: the sha256, the size of the file, the location and the name, as declared."""
+    out, seen = [], set()
+    for n, pkg in enumerate(primary_packages(repomd, primary_path), 1):
+        name, href = package_name_and_href(pkg, n, primary_path)
+        checksum = pkg.find(f"{COMMON_NS}checksum")
+        size = pkg.find(f"{COMMON_NS}size")
+        if checksum is None or checksum.get("type") != "sha256" or size is None:
+            raise Refusal("a package of the primary metadata has no sha256 or size")
+        if href in seen:
+            raise Refusal(f"{primary_path} lists the location {href} twice")
+        seen.add(href)
+        out.append((digest_checked(checksum.text, n), size_checked(size.get("package"), n), href, name))
+    return out
+
+
+def primary_packages(repomd, primary_path):
+    """The package elements of the primary metadata, which must match the checksum the index gives it."""
     _revision, href, want = parse_repomd(repomd)
     raw = read_bounded(primary_path, MAX_XML_BYTES)
     if hashlib.sha256(raw).hexdigest() != want:
@@ -98,21 +219,63 @@ def packages(repomd, primary_path):
         xml = stream.read(MAX_PRIMARY_BYTES + 1)
     if len(xml) > MAX_PRIMARY_BYTES:
         raise Refusal("the primary metadata is too large once decompressed")
+    checked_document(xml, primary_path)
+    root = ET.fromstring(xml)
+    if root.tag != f"{COMMON_NS}metadata":
+        raise Refusal(f"{primary_path} is not a primary metadata")
+    found = root.findall(f"{COMMON_NS}package")
+    said = root.get("packages")
+    if said is not None and (not re.fullmatch(r"[0-9]{1,9}", said) or int(said) != len(found)):
+        raise Refusal(f"{primary_path} says {said} packages and holds {len(found)}")
+    return found
+
+
+def required(value, tag, n, path):
+    """A value a package must carry: present, not empty, and free of control characters. Every printed field gets this."""
+    if value is None:
+        raise Refusal(f"{tag} of package {n} of {path} is missing")
+    if not value:
+        raise Refusal(f"package {n} of {path} has an empty {tag}")
+    return text_checked(value, tag.strip("<>"), n)
+
+
+def package_name_and_href(pkg, n, path):
+    """The name and the location href of one package, checked as both readers need them."""
+    name = required(pkg.findtext(f"{COMMON_NS}name"), "<name>", n, path)
+    location = pkg.find(f"{COMMON_NS}location")
+    href = required(None if location is None else location.get("href"), "href", n, path)
+    return name, href
+
+
+def packages(repomd, primary_path):
     rows = []
-    for pkg in ET.fromstring(xml).findall(f"{COMMON_NS}package"):
-        name = pkg.findtext(f"{COMMON_NS}name")
-        arch = pkg.findtext(f"{COMMON_NS}arch")
+    for n, pkg in enumerate(primary_packages(repomd, primary_path), 1):
+        name, href = package_name_and_href(pkg, n, primary_path)
+        arch = required(pkg.findtext(f"{COMMON_NS}arch"), "<arch>", n, primary_path)
         version = pkg.find(f"{COMMON_NS}version")
         checksum = pkg.find(f"{COMMON_NS}checksum")
-        location = pkg.find(f"{COMMON_NS}location").get("href")
-        if not (name and NAME.match(name) and arch and NAME.match(arch)) or version is None or checksum is None:
+        if not NAME.fullmatch(name) or not NAME.fullmatch(arch) or version is None or checksum is None or checksum.get("type") != "sha256":
             raise Refusal("a package of the primary metadata has a malformed name, architecture or version")
-        rows.append((name, arch, version.get("epoch", "0"), version.get("ver"), version.get("rel"),
-                     checksum.text, location))
+        epoch = required(version.get("epoch"), "epoch", n, primary_path)
+        if not EPOCH.fullmatch(epoch):
+            raise Refusal(f"epoch of package {n} of {primary_path} is not a number")
+        ver = required(version.get("ver"), "ver", n, primary_path)
+        rel = required(version.get("rel"), "rel", n, primary_path)
+        rows.append((name, arch, epoch, ver, rel, digest_checked(checksum.text, n), href))
     return rows
 
 
 SAFE_EVR = re.compile(r"[A-Za-z0-9._+~^-]{1,128}")
+
+
+def read_rpm_timeout():
+    global RPM_TIMEOUT
+    value = os.environ.get("REPO_STATE_RPM_TIMEOUT")
+    if value is None:
+        return
+    if not re.fullmatch(r"[1-9][0-9]{0,2}", value):
+        raise Refusal("REPO_STATE_RPM_TIMEOUT is not a number of seconds from 1 to 999")
+    RPM_TIMEOUT = int(value)
 
 
 def vercmp_pairs(pairs):
@@ -125,7 +288,10 @@ def vercmp_pairs(pairs):
                 raise Refusal(f"the version or release '{text}' is not one rpm is asked about")
     table = ",".join('{"%s","%s"}' % pair for pair in pairs)
     program = "%{lua: local t = {" + table + "}; local r = {}; for i, p in ipairs(t) do r[#r + 1] = rpm.vercmp(p[1], p[2]) end; print(table.concat(r, \" \"))}"
-    done = subprocess.run(["rpm", "--eval", program], capture_output=True, text=True, timeout=60, check=False)
+    try:
+        done = subprocess.run(["rpm", "--eval", program], capture_output=True, text=True, timeout=RPM_TIMEOUT, check=False)
+    except subprocess.TimeoutExpired:
+        raise Refusal("rpm did not answer the version comparison") from None
     answers = done.stdout.split()
     if done.returncode != 0 or len(answers) != len(pairs) or any(a not in ("-1", "0", "1") for a in answers):
         raise Refusal("rpm did not answer the version comparison")
@@ -184,10 +350,14 @@ def order(argv):
 
 
 def main(argv):
+    # the output is UTF-8 whatever the locale: a name in another script is printed, not a traceback
+    sys.stdout.reconfigure(encoding="utf-8", errors="strict")
+    sys.stderr.reconfigure(encoding="utf-8", errors="strict")
     if len(argv) < 2:
         print(__doc__, file=sys.stderr)
         return 2
     try:
+        read_rpm_timeout()
         cmd = argv[1]
         if cmd == "revision" and len(argv) == 3:
             print(parse_repomd(argv[2])[0])
@@ -201,12 +371,18 @@ def main(argv):
         elif cmd == "locations" and len(argv) == 3:
             for href, digest in locations(argv[2]):
                 print(f"{href}\t{digest}")
+        elif cmd == "entries" and len(argv) == 3:
+            for digest, size, href in entries(argv[2]):
+                print(f"{digest}\t{size}\t{href}")
+        elif cmd == "package-entries" and len(argv) == 4:
+            for digest, size, location, name in package_entries(argv[2], argv[3]):
+                print(f"{digest}\t{size}\t{location}\t{name}")
         elif cmd == "order" and len(argv) in (6, 7):
             return order(argv[2:])
         else:
             print(__doc__, file=sys.stderr)
             return 2
-    except (Refusal, ET.ParseError, OSError, EOFError, gzip.BadGzipFile, AttributeError, ValueError) as err:
+    except (Refusal, ET.ParseError, OSError, EOFError, gzip.BadGzipFile, zlib.error, AttributeError, TypeError, ValueError, UnicodeError, LookupError, subprocess.SubprocessError) as err:
         print(f"::error::repo-state: {err}", file=sys.stderr)
         return 1
     return 0

@@ -250,6 +250,7 @@ jobs:
         ./tests/publish/readmit-products.test.sh
         ./tests/publish/recover.test.sh
         ./tests/publish/rehearse-tree.test.sh
+        ./tests/publish/select-pairs.test.sh
         ./tests/publish/sign-tree.test.sh
         ./tests/publish/sync-tree-keeps.test.sh
         ./tests/publish/sync-tree.test.sh
