@@ -16,7 +16,9 @@
 #   5. verify-tree.sh reads the tree the way a client would;
 #   6. check-release-order.sh compares it with what is served at ARCHIVE_URL.
 # The options are for the tests and for the rehearsal (a throwaway key signs the tree, the committed
-# key still checks what is served); the publishing job never passes them, and a test says so.
+# key still checks what is served); the publishing job never passes them, and a test says so. A
+# --served-key that is another key than --key makes step 6 tolerate the same version with other bytes
+# (--other-key); the same key given twice does not, since a version signed with it is the same bytes.
 # Requires: what each of those scripts requires.
 set -euo pipefail
 export LC_ALL=C
@@ -25,6 +27,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PUB="$HERE/keyring/glyndor-rpm-key.asc"
 ARCHIVE_URL="${ARCHIVE_URL:-https://rpm.glyndor.net}"
 die() { echo "::error::assemble-tree: $*" >&2; exit 1; }
+key_fingerprints() { # <public-key.asc>: the fingerprints the file holds, one per line
+	gpg --batch --with-colons --show-keys "$1" 2> /dev/null | awk -F: '$1 == "fpr" { print $10 }'
+}
 ADMIT_ARGS=()
 SERVED_KEY=""
 while [ "$#" -gt 0 ]; do
@@ -72,5 +77,13 @@ done
 "$HERE/scripts/build/build-repo.sh" "$PUB" "$EPOCH" "$SNAP" "$OUT"
 "$HERE/scripts/build/build-installers.sh" "$PUB" "$OUT/install" "${PRODUCTS[@]}"
 "$HERE/scripts/verify/verify-tree.sh" "$OUT" "$PUB"
-"$HERE/scripts/verify/check-release-order.sh" "$ARCHIVE_URL" "$OUT" "${SERVED_KEY:-$PUB}" "$HERE/config/retired-packages.txt"
+# The tree is signed with another key than the channel's only when the two keys differ: the fingerprints decide, not the option.
+ORDER_OPTION=()
+if [ -n "$SERVED_KEY" ]; then
+	signing_fprs="$(key_fingerprints "$PUB" || true)"
+	served_fprs="$(key_fingerprints "$SERVED_KEY" || true)"
+	[ -n "$signing_fprs" ] && [ -n "$served_fprs" ] || die "cannot read the fingerprints of $PUB or of $SERVED_KEY"
+	[ "$signing_fprs" = "$served_fprs" ] || ORDER_OPTION=(--other-key)
+fi
+"$HERE/scripts/verify/check-release-order.sh" "${ORDER_OPTION[@]}" "$ARCHIVE_URL" "$OUT" "${SERVED_KEY:-$PUB}" "$HERE/config/retired-packages.txt"
 echo "assembled the tree of ${#PRODUCTS[@]} product(s) at revision $EPOCH"

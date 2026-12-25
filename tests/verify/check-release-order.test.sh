@@ -123,6 +123,23 @@ check "a product that is no longer built is refused" 1 "$(run "$S" "$WORK/swap" 
 printf 'podup\n' > "$WORK/retired.txt"
 check "unless it was retired on purpose" 0 "$(run "$S" "$WORK/swap" "$WORK/archive.asc" "$WORK/retired.txt")"
 
+# --other-key: the tree is signed with another key, so the same version has other bytes; those are counted, not refused
+fx_other_key "$WORK/other.asc"
+GNUPGHOME="$WORK/gother" "$HERE/scripts/build/build-repo.sh" "$WORK/other.asc" "$FX_T2" "$WORK/v1" "$WORK/ob" > /dev/null 2>&1
+runo() { "$ORDER" --config "$WORK/fresh" --other-key "$@" > "$WORK/log" 2>&1; echo $?; }
+check "the same packages signed with another key are refused without the option" 1 "$(run "$S" "$WORK/ob" "$WORK/archive.asc")"
+check "and accepted with --other-key, the option being read before the positional arguments" 0 "$(runo "$S" "$WORK/ob" "$WORK/archive.asc")"
+check "and all fourteen repositories are compared" 1 "$(grep -c '14 repository(ies) compared' "$WORK/log")"
+check "and the count of the packages with other bytes is printed once per repository compared" 14 "$(grep -c '^same version with other bytes: [1-9][0-9]*$' "$WORK/log")"
+check "the option is accepted after --config, in either order" 0 "$("$ORDER" --other-key --config "$WORK/fresh" "$S" "$WORK/ob" "$WORK/archive.asc" > /dev/null 2>&1; echo $?)"
+check "an option that is not one of the two is refused" 1 "$("$ORDER" --config "$WORK/fresh" --bogus "$S" "$WORK/ob" "$WORK/archive.asc" > "$WORK/log" 2>&1; echo $?)"
+check "and named" 1 "$(grep -c 'unknown option --bogus' "$WORK/log")"
+check "with --other-key a version that goes back is still refused" 1 "$(rm -rf "$WORK/back"; fx_build_tree "$WORK/back" 1790000300 "$WORK/v1" > /dev/null 2>&1; runo "file://$WORK/newer" "$WORK/back" "$WORK/archive.asc")"
+check "and the package is named" 1 "$([ "$(grep -c 'podup.noarch would go from' "$WORK/log")" -ge 1 ] && echo 1 || echo 0)"
+check "with --other-key a revision that is not greater is still refused" 1 "$(runo "$S" "$WORK/served" "$WORK/archive.asc")"
+check "with --other-key an id and architecture that would disappear is still refused" 1 "$(runo "$S" "$WORK/part" "$WORK/archive.asc")"
+check "and named" 1 "$(grep -c 'el9/aarch64 is served and the new tree has none' "$WORK/log")"
+
 # the served state itself cannot be read: an error, never a first publication
 rm -rf "${WORK:?}/bad"; cp -R "$WORK/served" "$WORK/bad"; rm "$WORK/bad/fc45/x86_64/repodata/repomd.xml.asc"
 check "a served repository with no signature stops the run" 1 "$(run "file://$WORK/bad" "$WORK/next" "$WORK/archive.asc")"

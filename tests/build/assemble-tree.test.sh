@@ -95,6 +95,19 @@ fx_build_tree "$WORK/served-real" "$RS" "$WORK/rel" > /dev/null 2>&1
 check "under the real record a server that serves every repository above its recorded revision is accepted" "0 1" \
 	"$(ORDER_NOW=$((RC + 60)) ARCHIVE_URL="file://$WORK/served-real" "$WORK/real/scripts/build/assemble-tree.sh" --key "$WORK/archive.asc" --served-key "$WORK/archive.asc" --keyring "$WORK/keyring" "$WORK/rel" "$WORK/plan" "$WORK/t14" "$RC" > "$WORK/out14" 2>&1; echo $?) $(grep -c '14 repository(ies) compared' "$WORK/out14")"
 
+# --served-key: a rehearsal signs with another key than the channel's, so a package of the same version has other bytes and is
+# tolerated; the same key given twice is not another key, so the same version with other bytes is refused
+fx_other_key "$WORK/other.asc"
+check "a tree signed with another key is accepted against the channel that serves the same packages" "0 1" \
+	"$(GNUPGHOME="$WORK/gother" ARCHIVE_URL="file://$WORK/t1" "$ASM" --key "$WORK/other.asc" --served-key "$WORK/archive.asc" --keyring "$WORK/keyring" "$WORK/rel" "$WORK/plan" "$WORK/t15" "$FX_T2" > "$WORK/out15" 2>&1; echo $?) $(grep -c '14 repository(ies) compared' "$WORK/out15")"
+check "and counts the packages of the same version with other bytes, once per repository compared" 14 "$(grep -c '^same version with other bytes: [1-9][0-9]*$' "$WORK/out15")"
+mkdir -p "$WORK/relB"; cp -R "$WORK/rel/." "$WORK/relB/"; rm -rf "$WORK/relB/podup"; mkdir -p "$WORK/relB/podup"
+for arch in x86_64 aarch64; do fx_rpm "$WORK/relB/podup" podup 1.2.3 1.glyndor.any "$arch" provides="podup extra"; fx_sign "$WORK/relB/podup/podup-1.2.3-1.glyndor.any.$arch.rpm"; done
+check "the same version rebuilt with other bytes, signed with the same key, is refused when the served key is that key too" 1 \
+	"$(ARCHIVE_URL="file://$WORK/t1" "$ASM" --key "$WORK/archive.asc" --served-key "$WORK/archive.asc" --keyring "$WORK/keyring" "$WORK/relB" "$WORK/plan" "$WORK/t16" "$FX_T2" > "$WORK/out16" 2>&1; echo $?)"
+# podup for x86_64 is in the seven repositories of that architecture
+check "and the package is named as published again with other bytes, in each of the seven x86_64 repositories" 7 "$(grep -c 'podup-1.2.3-1.glyndor.any.x86_64 is served and would be published again with other bytes' "$WORK/out16")"
+
 echo "passed $pass, failed $fail"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"
 [ "$fail" -eq 0 ]
