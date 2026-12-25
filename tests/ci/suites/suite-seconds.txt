@@ -11,6 +11,7 @@ tests/verify/admit-release-pq.test.sh 12
 tests/verify/admit-release-service.test.sh 7
 tests/verify/verify-tree.test.sh 58
 tests/verify/repo-state.test.sh 46
+tests/verify/repo-state-other-key.test.sh 34
 tests/verify/check-release-order.test.sh 45
 tests/verify/served-state.test.sh 15
 tests/build/build-repo.test.sh 38

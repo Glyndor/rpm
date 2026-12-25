@@ -482,6 +482,13 @@ tests/verify/repo-state.test.sh
 	tests/fixtures/rpm/**
 	tests/verify/**
 
+tests/verify/repo-state-other-key.test.sh
+	config/**
+	scripts/build/**
+	scripts/verify/repo-state.py
+	tests/fixtures/rpm/**
+	tests/verify/**
+
 tests/verify/served-state.test.sh
 	config/**
 	scripts/build/**

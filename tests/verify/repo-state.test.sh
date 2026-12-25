@@ -503,31 +503,6 @@ build epoch2 "$FX_T2" "$WORK/in8"
 check "a higher epoch with a lower version is a step forward" 0 "$(order_rc epoch1 epoch2)"
 check "and the reverse is a step back" 1 "$(build epoch3 1790000300 "$WORK/in8"; build epoch4 1790000400 "$WORK/in"; order_rc epoch3 epoch4)"
 
-# --other-key: the next state is signed with another key, so a package of the same version has other bytes and is counted
-ordero() { # <served tree> <next tree> [retired file]: order with --other-key
-	# shellcheck disable=SC2046 # two words each
-	rs order --other-key $(state "$1") $(state "$2") ${3:+"$3"}
-}
-ordero_rc() { ordero "$@" > "$WORK/order.out" 2>&1; echo $?; }
-other_bytes="$(order old bytes 2>&1 | grep -c 'published again with other bytes')"
-check "the same version with other bytes is refused without the option, for one or more packages" 1 "$([ "$other_bytes" -ge 1 ] && echo 1 || echo 0)"
-check "with --other-key the same version with other bytes is accepted" 0 "$(ordero_rc old bytes)"
-check "and the count printed is the number of such packages" "same version with other bytes: $other_bytes" "$(ordero old bytes 2>/dev/null)"
-check "the count is printed in one line" 1 "$(ordero old bytes 2>/dev/null | wc -l)"
-check "and nothing is printed on the error output" 0 "$(ordero old bytes 2>&1 >/dev/null | wc -c)"
-check "with --other-key and no package with other bytes, the count is 0" "same version with other bytes: 0" "$(ordero old same 2>/dev/null)"
-check "with --other-key a version that goes back is still refused" 1 "$(build back2 1790000300 "$WORK/in"; ordero_rc newer back2)"
-check "and says which package" 1 "$(grep -c 'tiny.x86_64 would go from' "$WORK/order.out")"
-check "with --other-key a package dropped is still refused" 1 "$(ordero_rc old dropped)"
-check "and named" 1 "$(grep -c 'other.x86_64 is served and would be dropped' "$WORK/order.out")"
-check "with --other-key a package dropped and retired is accepted" 0 "$(ordero_rc old dropped "$WORK/retired.txt")"
-check "with --other-key a revision that is not greater is still refused" 1 "$(ordero_rc old old)"
-check "and says so" 1 "$(grep -c 'is not greater than the served' "$WORK/order.out")"
-check "with --other-key an older revision is still refused" 1 "$(ordero_rc same old)"
-# shellcheck disable=SC2046 # two words each
-check "an option that is not --other-key is refused" 2 "$(rs order --bogus $(state old) $(state same) > /dev/null 2>&1; echo $?)"
-check "--other-key with too few arguments is a usage error" 2 "$(rs order --other-key "$WORK/none" > /dev/null 2>&1; echo $?)"
-
 # a decompression bomb is never decompressed whole
 python3 -I - "$WORK/bomb" <<'PY'
 import gzip, hashlib, sys, os

@@ -24,7 +24,7 @@ jobs:
     name: heavy tests
     # ubuntu-26.04 as the reusable that runs the other suites: they read what rpm of that image answers.
     runs-on: ubuntu-26.04
-    timeout-minutes: 22
+    timeout-minutes: 23
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,7 +36,7 @@ jobs:
           sudo apt-get install -y -qq rpm createrepo-c python3-cryptography python3-venv
       - name: Run the suites
         run: |
-          ./tests/ci/suites/check-suite-completeness.test.sh ./tests/verify/admit-release.test.sh ./tests/verify/admit-release-fields.test.sh ./tests/verify/admit-release-entries.test.sh ./tests/verify/admit-release-hardening.test.sh ./tests/verify/admit-release-pq.test.sh ./tests/verify/admit-release-service.test.sh ./tests/verify/verify-tree.test.sh ./tests/verify/repo-state.test.sh ./tests/verify/check-release-order.test.sh ./tests/verify/served-state.test.sh ./tests/build/build-repo.test.sh ./tests/publish/prove-served.test.sh
+          ./tests/ci/suites/check-suite-completeness.test.sh ./tests/verify/admit-release.test.sh ./tests/verify/admit-release-fields.test.sh ./tests/verify/admit-release-entries.test.sh ./tests/verify/admit-release-hardening.test.sh ./tests/verify/admit-release-pq.test.sh ./tests/verify/admit-release-service.test.sh ./tests/verify/verify-tree.test.sh ./tests/verify/repo-state.test.sh ./tests/verify/repo-state-other-key.test.sh ./tests/verify/check-release-order.test.sh ./tests/verify/served-state.test.sh ./tests/build/build-repo.test.sh ./tests/publish/prove-served.test.sh
 
   # The warnings of the run above, read once it is done: tests.yml reads the jobs of its own run and cannot see
   # these. No `needs:` and no `if:`: it waits for `heavy tests` itself.
@@ -44,7 +44,7 @@ jobs:
     name: heavy tests deprecations
     # ubuntu-latest on purpose: see commit-identity.
     runs-on: ubuntu-latest
-    # Bound: the suites are cut at 22 minutes; the script waits 25 and then reads.
+    # Bound: the suites are cut at 23 minutes; the script waits 25 and then reads.
     timeout-minutes: 30
     permissions:
       contents: read
