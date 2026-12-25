@@ -102,11 +102,14 @@ check "a tree signed with another key is accepted against the channel that serve
 	"$(GNUPGHOME="$WORK/gother" ARCHIVE_URL="file://$WORK/t1" "$ASM" --key "$WORK/other.asc" --served-key "$WORK/archive.asc" --keyring "$WORK/keyring" "$WORK/rel" "$WORK/plan" "$WORK/t15" "$FX_T2" > "$WORK/out15" 2>&1; echo $?) $(grep -c '14 repository(ies) compared' "$WORK/out15")"
 check "and counts the packages of the same version with other bytes, once per repository compared" 14 "$(grep -c '^same version with other bytes: [1-9][0-9]*$' "$WORK/out15")"
 mkdir -p "$WORK/relB"; cp -R "$WORK/rel/." "$WORK/relB/"; rm -rf "$WORK/relB/podup"; mkdir -p "$WORK/relB/podup"
-for arch in x86_64 aarch64; do fx_rpm "$WORK/relB/podup" podup 1.2.3 1.glyndor.any "$arch" provides="podup extra"; fx_sign "$WORK/relB/podup/podup-1.2.3-1.glyndor.any.$arch.rpm"; done
+# rebuilt at another build time: the same name, version and contract, other bytes (a relation that is not the package's own
+# would be refused by the admission first, before the order check is reached)
+for arch in x86_64 aarch64; do fx_rpm "$WORK/relB/podup" podup 1.2.3 1.glyndor.any "$arch" buildtime=1790000050; fx_sign "$WORK/relB/podup/podup-1.2.3-1.glyndor.any.$arch.rpm"; done
 check "the same version rebuilt with other bytes, signed with the same key, is refused when the served key is that key too" 1 \
 	"$(ARCHIVE_URL="file://$WORK/t1" "$ASM" --key "$WORK/archive.asc" --served-key "$WORK/archive.asc" --keyring "$WORK/keyring" "$WORK/relB" "$WORK/plan" "$WORK/t16" "$FX_T2" > "$WORK/out16" 2>&1; echo $?)"
 # podup for x86_64 is in the seven repositories of that architecture
 check "and the package is named as published again with other bytes, in each of the seven x86_64 repositories" 7 "$(grep -c 'podup-1.2.3-1.glyndor.any.x86_64 is served and would be published again with other bytes' "$WORK/out16")"
+check "and the admission let the rebuilt package in, so the refusal is the order check's" 0 "$(grep -c 'is not admitted' "$WORK/out16")"
 
 echo "passed $pass, failed $fail"
 printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"
