@@ -2,7 +2,11 @@
 #
 # Refuse a tree that would take the repository backwards.
 #
-# Usage: check-release-order.sh [--config <dir>] <served-base-url> <tree> <public-key.asc> [<retired-file>]
+# Usage: check-release-order.sh [--config <dir>] [--other-key] <served-base-url> <tree> <public-key.asc> [<retired-file>]
+#
+# --other-key is for a tree signed with a key that is not the one of the channel, which is never published: a package of
+# the same version with other bytes is then counted, not refused (repo-state.py order --other-key). The publication never
+# passes it; assemble-tree.sh passes it for the rehearsal alone.
 #
 # For every distribution and architecture the channel serves, the state served at <served-base-url>
 # (served-state.sh) is compared with the one in <tree> (repo-state.py order): a higher revision, no
@@ -19,10 +23,21 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck disable=SC1091 # the path is resolved at run time
 . "$HERE/scripts/verify/published-record.sh"
 CONFIG_DIR="$HERE/config"
+OTHER_KEY=""
 die() { echo "::error::check-release-order: $*" >&2; exit 1; }
-if [ "${1:-}" = --config ]; then CONFIG_DIR="${2:?--config needs a directory}"; shift 2; fi
-if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then die "usage: check-release-order.sh [--config <dir>] <served-base-url> <tree> <public-key.asc> [<retired-file>]"; fi
+# the options come first, in any order; an option that is not one of them is refused
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+		--config) CONFIG_DIR="${2:?--config needs a directory}"; shift 2 ;;
+		--other-key) OTHER_KEY=1; shift ;;
+		-*) die "unknown option $1" ;;
+		*) break ;;
+	esac
+done
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then die "usage: check-release-order.sh [--config <dir>] [--other-key] <served-base-url> <tree> <public-key.asc> [<retired-file>]"; fi
 BASE="$1"; TREE="$2"; PUB="$3"; RETIRED="${4:-}"
+ORDER_OPTION=()
+[ -z "$OTHER_KEY" ] || ORDER_OPTION=(--other-key)
 [ -d "$TREE" ] || die "$TREE is not a directory"
 # The time the revisions are judged against; the tests give another one.
 NOW="${ORDER_NOW:-$(date +%s)}"
@@ -103,7 +118,7 @@ while IFS=$'\t' read -r id _suffix archs _client _form; do
 		prim="$(python3 -I "$HERE/scripts/verify/repo-state.py" primary "$dir/repomd.xml")" || die "unreadable repomd.xml in the tree for $id/$arch"
 		args=("$WORK/$id-$arch/repomd.xml" "$WORK/$id-$arch/primary.xml.gz" "$dir/repomd.xml" "$TREE/$id/$arch/$prim")
 		[ -z "$RETIRED" ] || args+=("$RETIRED")
-		python3 -I "$HERE/scripts/verify/repo-state.py" order "${args[@]}" || { echo "::error::$id/$arch goes backwards" >&2; bad=1; }
+		python3 -I "$HERE/scripts/verify/repo-state.py" order "${ORDER_OPTION[@]}" "${args[@]}" || { echo "::error::$id/$arch goes backwards" >&2; bad=1; }
 		compared=$((compared + 1))
 	done
 done < <(grep -vE '^[[:space:]]*(#|$)' "$CONFIG_DIR/distros.txt")

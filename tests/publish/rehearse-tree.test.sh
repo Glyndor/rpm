@@ -50,12 +50,19 @@ check "the throwaway key signed it, not the committed one" 1 "$(gpg --batch --sh
 check "the rehearsal refuses an environment that holds the archive key" 1 "$(reh PRODUCTS="$PLAN" GLYNDOR_RPM_GPG_PRIVATE_KEY=x)"
 check "and says it reads no secret" 1 "$(grep -c 'reads no secret' "$WORK/o")"
 check "a rehearsal with no plan is refused" 1 "$(reh PRODUCTS=)"
+# A channel that serves the same packages under the archive key holds other bytes of them, since the rehearsal signs with its
+# own key: the order check counts those and accepts the rehearsal, and a higher version served is still refused.
+fx_build_tree "$WORK/served" "$FX_T1" "$WORK/src" > /dev/null 2>&1
+check "the rehearsal is accepted against a channel that serves the same packages under the archive key" 0 "$(reh ARCHIVE_URL="file://$WORK/served" PRODUCTS="$PLAN")"
+check "and counts the packages of the same version with other bytes, once per repository compared" 14 "$(grep -c '^same version with other bytes: [1-9][0-9]*$' "$WORK/o")"
+fx_static_release "$WORK/src4/podup" podup 1.2.4 x86_64,aarch64
+fx_static_release "$WORK/src4/epistle-panel" epistle-panel 0.9.1 noarch
+fx_build_tree "$WORK/served4" "$FX_T1" "$WORK/src4" > /dev/null 2>&1
+check "the rehearsal is refused against a channel that serves a higher version of a package" 1 "$(reh ARCHIVE_URL="file://$WORK/served4" PRODUCTS="$PLAN")"
+check "and names the package that would go back, in each of the seven x86_64 repositories" 7 "$(grep -c 'podup.x86_64 would go from' "$WORK/o")"
 
 # The record the repository holds now, as it is: every repository is published, so a server that answers nothing is refused
-# by the order check. There is no accepted case under this record here, and that is by design: the rehearsal signs every
-# package with its own key, glyndor-release included, so any served tree holds other bytes of the same packages and is
-# refused. Accepting a server above its recorded revision needs a served tree signed with the throwaway key, which only
-# the rehearsal makes; assemble-tree.test.sh and sign-tree.test.sh pin that acceptance with the served key.
+# by the order check.
 fx_root "$WORK/real" real
 check "the copy keeps the repository's own record, byte for byte" 0 "$(cmp -s "$WORK/real/config/published.txt" "$HERE/config/published.txt"; echo $?)"
 admitted

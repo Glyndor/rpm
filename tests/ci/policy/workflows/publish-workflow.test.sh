@@ -263,6 +263,10 @@ done
 check "the verify step reads the tree with the committed key" 1 "$(grep -c 'verify-tree.sh "$RUNNER_TEMP/tree" keyring/glyndor-rpm-key.asc' "$WF")"
 check "the bucket is the one of the channel" 1 "$(grep -c 'sync-tree.sh "$RUNNER_TEMP/tree" glyndor-rpm "$work"' "$WF")"
 check "no step passes the test-only options" 0 "$(grep -c -E -- '--served-key|--keyring' "$WF")"
+# The publication cannot turn on the rehearsal's options: neither the workflow nor a publish script passes --other-key or
+# --served-key, the rehearsal's own script aside (the rehearse job is the only one that runs it, and it passes neither).
+check "no publish job and no publish script passes --other-key or --served-key, the rehearsal script aside" 0 \
+	"$(grep -lE -- '--other-key|--served-key' "$WF" "$HERE"/scripts/publish/*.sh | grep -vc '/rehearse-tree\.sh$')"
 check "no script uploads by size or syncs" 0 "$(grep -rlE -- '--size-only|s3 sync' "$HERE/scripts" | wc -l)"
 check "the secret key is never an argument of gpg" 0 "$(grep -c -E 'gpg .*GLYNDOR_RPM_GPG_PRIVATE_KEY' "$HERE/scripts/publish/sign-tree.sh")"
 

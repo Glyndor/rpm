@@ -8,13 +8,18 @@
     repo-state.py locations <repomd.xml>                   every file the index lists: href and sha256
     repo-state.py entries <repomd.xml>                     every file the index lists: sha256, size and href, as declared
     repo-state.py package-entries <repomd.xml> <primary.xml.gz>   every package: sha256, size, location and name, as declared
-    repo-state.py order <served-repomd> <served-primary> <next-repomd> <next-primary> [<retired-file>]
+    repo-state.py order [--other-key] <served-repomd> <served-primary> <next-repomd> <next-primary> [<retired-file>]
 
 `order` is the rule that keeps a repository from going backwards: the next state must have a
 revision greater than the served one, must still carry every package name and architecture the
 served one carries (unless the retired file names it), none of them may be older than the served
 one, and a package that is the same version must be the same file (same sha256), since a version
 that was published is never published again with other bytes.
+
+With `--other-key` the next state is signed with a key other than the one the channel serves, so a
+package of the same version carries other bytes (its signature is its own). Such a package is then
+counted, not refused, and the count is printed on the standard output in one line. Every other
+rule stays: a revision that is not greater, a package dropped and a version that goes back.
 
 Versions are compared by rpm itself (`rpm --eval '%{lua: print(rpm.vercmp(...))}'`, epoch aside, which is a number):
 a comparison written here would differ from the consumer's on the cases nobody thought of (a leading zero, `~`, `^`),
@@ -319,7 +324,7 @@ def evrcmp_all(pairs):
     return [0 if o is None else o for o in out]
 
 
-def order(argv):
+def order(argv, other_key=False):
     served = {(r[0], r[1]): r for r in packages(argv[0], argv[1])}
     following = {(r[0], r[1]): r for r in packages(argv[2], argv[3])}
     retired = set()
@@ -329,6 +334,7 @@ def order(argv):
             if line and not line.startswith("#"):
                 retired.add(line)
     problems = []
+    other_bytes = 0
     if parse_repomd(argv[2])[0] <= parse_repomd(argv[0])[0]:
         problems.append(f"revision {parse_repomd(argv[2])[0]} is not greater than the served {parse_repomd(argv[0])[0]}")
     keys = [key for key in sorted(served) if key in following]
@@ -343,7 +349,12 @@ def order(argv):
         if cmp > 0:
             problems.append(f"{old[0]}.{old[1]} would go from {old[2]}:{old[3]}-{old[4]} back to {new[2]}:{new[3]}-{new[4]}")
         elif cmp == 0 and old[5] != new[5]:
-            problems.append(f"{old[0]}-{old[3]}-{old[4]}.{old[1]} is served and would be published again with other bytes")
+            if other_key:
+                other_bytes += 1
+            else:
+                problems.append(f"{old[0]}-{old[3]}-{old[4]}.{old[1]} is served and would be published again with other bytes")
+    if other_key:
+        print(f"same version with other bytes: {other_bytes}")
     for line in problems:
         print(f"::error::{line}", file=sys.stderr)
     return 1 if problems else 0
@@ -377,8 +388,14 @@ def main(argv):
         elif cmd == "package-entries" and len(argv) == 4:
             for digest, size, location, name in package_entries(argv[2], argv[3]):
                 print(f"{digest}\t{size}\t{location}\t{name}")
-        elif cmd == "order" and len(argv) in (6, 7):
-            return order(argv[2:])
+        elif cmd == "order":
+            # the one option is --other-key, and it comes before the positional arguments; any other option is refused
+            other_key = len(argv) > 2 and argv[2] == "--other-key"
+            rest = argv[3:] if other_key else argv[2:]
+            if len(rest) not in (4, 5) or rest[0].startswith("--"):
+                print(__doc__, file=sys.stderr)
+                return 2
+            return order(rest, other_key)
         else:
             print(__doc__, file=sys.stderr)
             return 2
