@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # The limit of the `heavy tests` job follows what its suites measured, and the suites of the job are the ones that were
-# measured. The job runs the suites that build and admit whole releases; the job that runs the other suites is cut at 15
+# measured. The job runs the suites that build and admit whole releases; the job that runs the other suites is cut at 25
 # minutes by its reusable, and a suite added to the heavy one without its measure, or a list grown past the limit, is red
 # here before it is a run cut in half on a pull request.
 #

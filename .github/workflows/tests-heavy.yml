@@ -1,7 +1,7 @@
 name: Heavy tests
 
 # The suites that build and admit whole releases are most of the time of the tests, and the job `shell / test` of tests.yml is
-# cut at 15 minutes by its reusable. They run here instead, beside it, in a workflow of their own with a limit derived from what
+# cut at 25 minutes by its reusable. They run here instead, beside it, in a workflow of their own with a limit derived from what
 # they measured (tests/ci/suites/suite-seconds.txt) and held to it by tests/ci/suites/heavy-job-budget.test.sh: adding a
 # suite to this list without its measure, or growing the list past the limit, is red. Nothing was removed from the tests;
 # they run here. The check is `heavy tests`, and the ruleset requires it as it requires the others.
