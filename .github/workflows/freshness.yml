@@ -91,3 +91,14 @@ jobs:
     with:
       workflow: key-expiry.yml
       max-age-days: 3
+
+  # A daily cron, so three days, as the watcher above. The merge pass runs at 04:29 UTC, and a pass
+  # with no open Dependabot pull request ends green, so a successful scheduled run is on record each day.
+  freshness-dependabot-merge:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/reusable-schedule-freshness.yml
+    with:
+      workflow: dependabot-merge.yml
+      max-age-days: 3
