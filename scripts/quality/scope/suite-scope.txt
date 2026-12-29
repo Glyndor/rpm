@@ -73,6 +73,11 @@ tests/ci/docs/documented-test-command.test.sh
 	tests/ci/docs/**
 	tests/ci/suites/check-suite-completeness*.test.sh
 
+tests/ci/docs/readme-products.test.sh
+	README.md
+	config/products.txt
+	tests/ci/docs/**
+
 tests/ci/policy/rules/cancel-policy.test.sh
 	.github/workflows/**
 	tests/ci/policy/rules/**
