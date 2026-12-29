@@ -51,4 +51,5 @@ check "a README that leaves out two products is caught, and both are named" "epi
 	"$(missing "$WORK/planted.md" "$HERE/config/products.txt" | paste -sd' ' -)"
 
 echo "passed $pass, failed $fail"
+printf 'DONE %s %d %d\n' "${BASH_SOURCE[0]##*/}" "$pass" "$fail"
 [ "$fail" -eq 0 ]
