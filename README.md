@@ -3,12 +3,12 @@
 [![CI](https://github.com/Glyndor/rpm/actions/workflows/tests.yml/badge.svg)](https://github.com/Glyndor/rpm/actions/workflows/tests.yml)
 
 The RPM package repository of Glyndor, served at `https://rpm.glyndor.net`. It carries signed packages for
-Fedora, the RHEL family, Amazon Linux and openSUSE, for `x86_64` and `aarch64`. Today it has `podup` and
-`podman`.
+Fedora, the RHEL family, Amazon Linux and openSUSE, for `x86_64` and `aarch64`. Today it serves `podman`,
+`podup` and `epistle`. `helmly-agent`, `helmly` and `epistle-panel` are not published yet.
 
 ## Install
 
-Take `podup` as the example. `podman` works the same way: put its name in the address.
+Take `podup` as the example. `podman` and `epistle` work the same way: put their names in the address.
 
 ```sh
 curl -fsSL https://rpm.glyndor.net/install/podup | sudo sh
@@ -29,7 +29,9 @@ sudo sh install-podup.sh
 ## Supported systems
 
 I ran the one-line install in a throwaway container of each system below, on `x86_64`, and checked that
-`podup --version` printed `podup version v7.1.1`.
+`podup --version` printed the version the Glyndor repository offers. If the distribution already ships a
+package with the same name (for example `podman`), the installer replaces it with the Glyndor one and
+stops with an error if the installed version is not the repository's.
 
 | System               | Repository id | Tested |
 |----------------------|---------------|--------|
@@ -105,14 +107,14 @@ so zypper has nothing to import.
 ## Update
 
 ```sh
-sudo dnf upgrade --refresh podup podman
+sudo dnf upgrade --refresh podup podman epistle
 ```
 
 On openSUSE:
 
 ```sh
 sudo zypper refresh glyndor
-sudo zypper update podup podman
+sudo zypper update podup podman epistle
 ```
 
 ## Remove
