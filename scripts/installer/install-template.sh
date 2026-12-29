@@ -69,6 +69,42 @@ glyndor_repo_file() {
 	echo "gpgkey=file://$GLYNDOR_KEY_FILE"
 }
 
+# glyndor_offer_dnf: the version-release the Glyndor repository offers for the product, without epoch, or nothing.
+# dnf 4 and dnf 5 print the list in different columns, so the line is the one that ends in the repository name.
+glyndor_offer_dnf() {
+	LC_ALL=C dnf -q list --showduplicates "$GLYNDOR_PRODUCT" 2> /dev/null \
+		| sed -n 's/^[^ ]* *\([^ ]*\) *glyndor *$/\1/p' | sed 's/^[0-9]*://' | tail -n 1
+}
+
+# glyndor_offer_zypper: the version-release the Glyndor repository offers for the product, without epoch, or nothing
+glyndor_offer_zypper() {
+	LC_ALL=C zypper --non-interactive info -r glyndor "$GLYNDOR_PRODUCT" 2> /dev/null \
+		| sed -n 's/^Version *: *//p' | sed 's/^[0-9]*://' | head -n 1
+}
+
+# glyndor_check_installed <offered version-release>: succeeds only when the installed product has the version the
+# repository offers, so that a package left at the distribution's version is reported, never announced as installed
+glyndor_check_installed() {
+	[ -n "$1" ] || glyndor_fail "cannot read the version the repository offers for $GLYNDOR_PRODUCT; nothing is reported as installed"
+	# the exit status of rpm -q decides whether it is installed; its text is translated, so it is never matched
+	installed=
+	if rpm -q "$GLYNDOR_PRODUCT" > /dev/null 2>&1; then
+		installed="$(LC_ALL=C rpm -q --qf '%{VERSION}-%{RELEASE}\n' "$GLYNDOR_PRODUCT" 2> /dev/null | head -n 1)"
+	fi
+	[ "$installed" = "$1" ] || glyndor_fail "$GLYNDOR_PRODUCT is ${installed:-not installed}, but the repository offers $1; the package was not replaced"
+}
+
+# glyndor_install_dnf: dnf install keeps a version that is already there, so a package of the same name that was
+# installed before is upgraded after the install, and the result is checked against the repository
+glyndor_install_dnf() {
+	if rpm -q "$GLYNDOR_PRODUCT" > /dev/null 2>&1; then was=1; else was=0; fi
+	dnf -y install "$GLYNDOR_PRODUCT" || glyndor_fail "cannot install $GLYNDOR_PRODUCT"
+	if [ "$was" -eq 1 ]; then
+		dnf -y upgrade "$GLYNDOR_PRODUCT" || glyndor_fail "cannot upgrade $GLYNDOR_PRODUCT, which was already installed"
+	fi
+	glyndor_check_installed "$(glyndor_offer_dnf)"
+}
+
 glyndor_main() {
 	[ "$(id -u)" -eq 0 ] || glyndor_fail "run it as root (curl -fsSL --user-agent glyndor-rpm $GLYNDOR_BASE/install/$GLYNDOR_PRODUCT | sudo sh)"
 	[ -r "${GLYNDOR_OS_RELEASE:-/etc/os-release}" ] || glyndor_fail "no /etc/os-release; this repository serves Fedora, the RHEL family, openSUSE and Amazon Linux"
@@ -104,11 +140,12 @@ glyndor_main() {
 			printf '[main]\nvendors = suse,opensuse,glyndor\n' > "$GLYNDOR_ROOT/etc/zypp/vendors.d/glyndor"
 			zypper --non-interactive refresh glyndor
 			zypper --non-interactive install --allow-vendor-change "$GLYNDOR_PRODUCT"
+			glyndor_check_installed "$(glyndor_offer_zypper)"
 			;;
 		*)
 			install -d "$GLYNDOR_ROOT/etc/yum.repos.d"
 			glyndor_repo_file "$work/glyndor.repo" > "$GLYNDOR_ROOT/etc/yum.repos.d/glyndor.repo"
-			dnf -y install "$GLYNDOR_PRODUCT"
+			glyndor_install_dnf
 			;;
 	esac
 	echo "$GLYNDOR_PRODUCT installed from $GLYNDOR_BASE/$id"
